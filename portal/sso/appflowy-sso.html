@@ -1,0 +1,13 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Lucern · Abriendo AppFlowy…</title></head>
+<body style="font-family:system-ui;background:#0b0b0f;color:#fff;display:grid;place-items:center;height:100vh;margin:0">
+<p>Lucern · abriendo AppFlowy con su sesión…</p>
+<script>
+// Pagina puente del inicio de sesion unico de Lucern (servida por el nginx de AppFlowy).
+// Recibe la sesion de GoTrue en el fragmento (#) — nunca viaja al servidor — y la deja donde AppFlowy Web la lee.
+try {
+  const d = JSON.parse(atob(location.hash.slice(1).replace(/-/g,'+').replace(/_/g,'/')));
+  localStorage.setItem('token', JSON.stringify(d.token));
+  history.replaceState(null, '', location.pathname);
+  location.replace(d.destino && d.destino.startsWith('/') ? d.destino : '/app');
+} catch (e) { location.replace('/login'); }
+</script></body></html>

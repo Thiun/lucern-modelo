@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% block titulo %}Registrar causa{% endblock %}
+{% block contenido %}
+<h1>Registrar causa</h1>
+<form method="post" action="/causas" class="tarjeta" style="max-width:980px">
+<p class="ayuda">Al guardar, Lucern valida los datos, crea la fila en AppFlowy (Causas), abre el expediente digital en OpenContracts y guarda el mapeo de identificadores. Los campos con <span style="color:#f43333">*</span> son obligatorios.</p>
+<div class="rejilla r3">
+ <div class="campo"><label>N.º de expediente <span class="ob">*</span></label><input name="numero_expediente" value="{{ d.numero_expediente or '' }}" placeholder="AP11-V-2026-000842"><div class="ayuda">Formato del tribunal; debe ser único.</div></div>
+ <div class="campo"><label>Fecha de admisión <span class="ob">*</span></label><input type="date" name="fecha_admision" value="{{ d.fecha_admision or '' }}"></div>
+ <div class="campo"><label>Cuantía (USD)</label><input name="cuantia_usd" value="{{ d.cuantia_usd or '' }}" placeholder="25.000,00"></div>
+ <div class="campo"><label>Demandante <span class="ob">*</span></label><input name="demandante" value="{{ d.demandante or '' }}"></div>
+ <div class="campo"><label>Demandado <span class="ob">*</span></label><input name="demandado" value="{{ d.demandado or '' }}"></div>
+ <div class="campo"><label>Materia <span class="ob">*</span></label><select name="materia"><option value="">Seleccione…</option>{% for m in MATERIAS %}<option {{ 'selected' if m==d.materia }}>{{ m }}</option>{% endfor %}</select></div>
+ <div class="campo"><label>Procedimiento <span class="ob">*</span></label><select name="procedimiento"><option value="">Seleccione…</option>{% for m in PROCEDIMIENTOS %}<option {{ 'selected' if m==d.procedimiento }}>{{ m }}</option>{% endfor %}</select></div>
+ <div class="campo"><label>Estado procesal</label><select name="estado_procesal">{% for m in ESTADOS %}<option {{ 'selected' if m==d.estado_procesal }}>{{ m }}</option>{% endfor %}</select></div>
+ <div class="campo"><label>Próxima actuación</label><input type="date" name="proxima_actuacion" value="{{ d.proxima_actuacion or '' }}"></div>
+ <div class="campo"><label>Responsable</label><select name="responsable">{% for m in RESPONSABLES %}<option {{ 'selected' if m==d.responsable }}>{{ m }}</option>{% endfor %}</select></div>
+ <div class="campo"><label><input type="checkbox" name="oficio_pendiente" style="width:auto" {{ 'checked' if d.oficio_pendiente }}> Oficio pendiente de respuesta</label></div>
+</div>
+<button class="btn">Validar y registrar</button> <a class="btn sec" href="/causas">Cancelar</a>
+</form>
+{% endblock %}

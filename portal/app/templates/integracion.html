@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% block titulo %}Integración{% endblock %}
+{% block contenido %}
+<h1>Integración y mapeo de identificadores</h1>
+<div class="rejilla r2">
+<div class="tarjeta"><h2>Arquitectura</h2>
+<p>El Portal Único (FastAPI + PostgreSQL puente) orquesta dos aplicaciones por API:</p>
+<ul><li><b>AppFlowy Cloud</b> (API REST, autenticación GoTrue): causas, calendario, tablero y repositorio de modelos.</li>
+<li><b>OpenContracts 3.1.1</b> (API GraphQL, JWT): expediente digital, indexación por tipo de escrito, IA con fuentes y Discussions.</li></ul>
+<p class="ayuda">Sincronización automática cada minuto y bajo demanda. Última: {{ sync.fecha if sync else 'pendiente' }}</p>
+{% if u.rol=='JUEZ' %}<form method="post" action="/admin/normativa" enctype="multipart/form-data" class="linea" style="margin:10px 0">
+<div style="flex:1"><label>Normativa o jurisprudencia de consulta (PDF)</label><input name="titulo" placeholder="Código Civil (extracto)" required></div>
+<div><input type="file" name="archivo" accept="application/pdf" required></div><button class="btn sec">Cargar en OpenContracts</button></form>
+<form method="post" action="/admin/aprovisionar"><button class="btn sec">Verificar estructura de trabajo en ambas aplicaciones</button></form>{% endif %}
+</div>
+<div class="tarjeta"><h2>Identificadores de la configuración</h2><pre class="det" style="max-width:none">{{ k|json }}</pre></div>
+</div>
+<div class="tarjeta"><h2>Tabla de mapeo (BD puente)</h2><table>
+<tr><th>Expediente</th><th>ID de fila en AppFlowy</th><th>ID de corpus en OpenContracts</th><th>Estado</th><th>Sincronizado</th></tr>
+{% for m in mapeo %}<tr><td><a href="/causas/{{ m.causa_id }}">{{ m.numero_expediente }}</a></td><td><code>{{ m.af_row_id }}</code></td><td><code>{{ m.oc_corpus_id }}</code><br><span class="ayuda">{{ m.oc_corpus_slug }}</span></td>
+<td><span class="etq {{ 'ok' if m.estado_sync=='sincronizada' else 'mal' }}">{{ m.estado_sync }}</span></td><td>{{ m.sincronizado_en|fechahora }}</td></tr>{% endfor %}
+</table></div>
+{% endblock %}

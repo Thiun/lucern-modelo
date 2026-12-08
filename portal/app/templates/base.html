@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block titulo %}Lucern{% endblock %} · Portal Único</title>
+<link rel="icon" href="/static/logo.svg"><link rel="stylesheet" href="/static/lucern.css"></head>
+<body>
+<header class="barra">
+  <a class="marca" href="/"><img src="/static/logo.svg" alt=""><div><b>LUCERN</b><small>Portal Único del despacho judicial</small></div></a>
+  <nav class="menu">
+    <a href="/" class="{{ 'activo' if request.url.path=='/' }}">Inicio</a>
+    <a href="/causas" class="{{ 'activo' if request.url.path.startswith('/causas') and request.url.path!='/causas/nueva' }}">Causas</a>
+    {% if u.rol != 'EQUIPO' %}<a href="/causas/nueva" class="{{ 'activo' if request.url.path=='/causas/nueva' }}">Registrar causa</a>{% endif %}
+    <a href="/sso/appflowy" target="_blank">AppFlowy ↗</a>
+    <a href="/sso/opencontracts" target="_blank">OpenContracts ↗</a>
+    <a href="/bitacora" class="{{ 'activo' if request.url.path=='/bitacora' }}">Bitácora</a>
+    <a href="/integracion" class="{{ 'activo' if request.url.path=='/integracion' }}">Integración</a>
+  </nav>
+  <div class="estado-sistemas" id="salud" title="Estado de las aplicaciones integradas">
+    <span><i class="punto" id="s-appflowy"></i>AppFlowy</span><span><i class="punto" id="s-opencontracts"></i>OpenContracts</span><span><i class="punto" id="s-bd_puente"></i>BD puente</span>
+  </div>
+  <div class="usuario"><b>{{ u.nombre }}</b><br>{{ {'JUEZ':'Juez','SECRETARIA':'Secretaría','EQUIPO':'Equipo del despacho'}[u.rol] }} · <a href="/salir" style="color:#fcd34d">Salir</a></div>
+</header>
+<div class="franja"></div>
+<main>
+{% if aviso %}<div class="aviso">✔ {{ aviso }}</div>{% endif %}
+{% if errores %}<div class="errores"><b>Revise lo siguiente:</b><ul>{% for e in errores %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+{% block contenido %}{% endblock %}
+</main>
+<script>
+fetch('/api/salud').then(r=>r.json()).then(d=>{for(const k in d){const el=document.getElementById('s-'+k); if(el) el.classList.add(d[k]?'ok':'mal');}});
+</script>
+</body></html>

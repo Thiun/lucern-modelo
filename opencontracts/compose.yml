@@ -1,0 +1,118 @@
+# OpenContracts 3.1.1 (aplicacion especializada de Lucern).
+# El codigo fuente oficial se descarga en ./src (etiqueta v3.1.1) con el script de instalacion.
+x-oc-django: &oc-django
+  image: opencontractserver_local_django
+  build:
+    context: ./src
+    dockerfile: ./compose/local/django/Dockerfile
+  env_file:
+    - ./envs/django.env
+    - ./envs/postgres.env
+  environment:
+    DEFAULT_LLM: ${LUCERN_LLM:-google-gla:gemini-flash-latest}
+    GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+    PDF_PARSER: docling
+  volumes:
+    - oc_media:/app/opencontractserver/media
+  restart: unless-stopped
+
+services:
+  oc_postgres:
+    image: opencontractserver_production_postgres
+    build:
+      context: ./src
+      dockerfile: ./compose/production/postgres/Dockerfile
+    env_file:
+      - ./envs/postgres.env
+    volumes:
+      - oc_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  oc_redis:
+    image: redis:6@sha256:25e5c748e65892d29c2682a0f42d3b12765f9406cbe8eabe7acdc569f4708542
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # Servicio de embeddings compatible con la API de OpenContracts (384 dimensiones, sin descargas).
+  # Los datos de demostracion se indexaron con este servicio; si se cambia por el oficial
+  # (ghcr.io/jsv4/vectorembeddermicroservice) hay que volver a indexar los documentos.
+  oc_embedder:
+    image: lucern-embedder
+    build: ../embedder
+    environment:
+      PORT: 8000
+      TRANSFORMERS_OFFLINE: 1
+      HF_DATASETS_OFFLINE: 1
+      VECTOR_EMBEDDER_API_KEY: abc123
+    restart: unless-stopped
+
+  oc_django:
+    <<: *oc-django
+    command: /start
+    ports:
+      - "8000:8000"
+    networks:
+      default:
+        aliases: [oc-django]
+    depends_on:
+      oc_postgres:
+        condition: service_healthy
+      oc_redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c 'import urllib.request; urllib.request.urlopen(\"http://localhost:8000/admin/login/\")'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  oc_celeryworker:
+    <<: *oc-django
+    command: celery -A config.celery_app worker -l INFO --concurrency=2 -Q celery,worker_uploads,doc_parse
+    depends_on:
+      oc_django:
+        condition: service_healthy
+
+  # Paso unico: crea la cuenta de servicio "despacho" que usa el Portal Unico.
+  oc_init:
+    <<: *oc-django
+    restart: "no"
+    command: >
+      python manage.py shell -c "from django.contrib.auth import get_user_model as g; U=g();
+      u=U.objects.filter(username='despacho').first() or U.objects.create_user('despacho','despacho@tribunal.lucern','Lucern2026!');
+      u.first_name='Juzgado'; u.last_name='Tercero Civil'; u.is_staff=True; u.is_usage_capped=False; u.save(); print('Cuenta despacho lista')"
+    depends_on:
+      oc_django:
+        condition: service_healthy
+
+  oc_frontend:
+    image: opencontractserver_local_frontend
+    build:
+      context: ./src/frontend
+    env_file:
+      - ./envs/frontend.env
+    volumes:
+      - ../portal/sso/opencontracts-sso.html:/usr/share/nginx/html/lucern-sso.html:ro
+    ports:
+      - "3000:3000"
+    depends_on:
+      - oc_django
+    restart: unless-stopped
+
+  # Lector de PDF oficial de OpenContracts (Docling, imagen de ~14 GB con modelos incluidos).
+  docling-parser:
+    image: jscrudato/docsling-local@sha256:c35131594c257611131f9bcfd0af4b3adcf6064c96620ee67f42c3396acfd46b
+    restart: unless-stopped
+
+volumes:
+  oc_postgres_data: {}
+  oc_media: {}

@@ -1,0 +1,13 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Lucern · Abriendo OpenContracts…</title></head>
+<body style="font-family:system-ui;background:#0b0b0f;color:#fff;display:grid;place-items:center;height:100vh;margin:0">
+<p>Lucern · abriendo OpenContracts con su sesión…</p>
+<script>
+// Pagina puente del inicio de sesion unico de Lucern (servida por el nginx del frontend de OpenContracts).
+try {
+  const d = JSON.parse(atob(location.hash.slice(1).replace(/-/g,'+').replace(/_/g,'/')));
+  sessionStorage.setItem('oc_local_auth_session', JSON.stringify({token: d.token, api: d.api, expiresAt: Date.now() + 8*3600*1000}));
+  localStorage.setItem('oc_cookieAccepted', 'true');
+  history.replaceState(null, '', location.pathname);
+  location.replace(d.destino && d.destino.startsWith('/') ? d.destino : '/corpuses');
+} catch (e) { location.replace('/login'); }
+</script></body></html>

@@ -1,0 +1,64 @@
+/* Identidad visual de Lucern (Prisma): negro institucional + azul, amarillo y rojo de la paleta.
+   Tipografía grande y alto contraste para jornadas largas de lectura. */
+:root{--negro:#0b0b0f;--azul:#3b6ef0;--amarillo:#fcd34d;--rojo:#f43333;--verde:#15803d;--gris:#f4f5f7;--borde:#d9dce3;--texto:#1d2230;--suave:#5b6275}
+*{box-sizing:border-box}
+html{font-size:17px}
+body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;color:var(--texto);background:var(--gris);line-height:1.5}
+a{color:var(--azul)}
+header.barra{background:var(--negro);color:#fff;display:flex;align-items:center;gap:22px;padding:10px 26px;position:sticky;top:0;z-index:5}
+header.barra .marca{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none}
+header.barra .marca img{height:38px}
+header.barra .marca b{font-size:1.45rem;letter-spacing:.06em;font-weight:600}
+header.barra .marca small{white-space:nowrap;display:block;font-size:.68rem;color:#b9bfcc;letter-spacing:.02em;margin-top:-4px}
+nav.menu{display:flex;gap:4px;flex:1}
+nav.menu a{color:#e6e9f0;text-decoration:none;padding:8px 11px;border-radius:8px;font-weight:500;white-space:nowrap;font-size:.92rem}
+nav.menu a:hover,nav.menu a.activo{background:#23262f;color:#fff}
+.estado-sistemas{display:flex;flex-direction:column;gap:1px;font-size:.72rem;color:#cfd4df;white-space:nowrap}
+.punto{display:inline-block;width:9px;height:9px;border-radius:50%;background:#777;margin-right:5px;vertical-align:middle}
+.punto.ok{background:#22c55e}.punto.mal{background:var(--rojo)}
+.usuario{font-size:.85rem;text-align:right;color:#cfd4df;white-space:nowrap}
+.usuario b{color:#fff}
+.franja{height:5px;background:linear-gradient(90deg,var(--azul) 0 33%,var(--amarillo) 33% 66%,var(--rojo) 66%)}
+main{max-width:1280px;margin:0 auto;padding:24px 26px 60px}
+h1{font-size:1.65rem;margin:6px 0 16px}
+h2{font-size:1.2rem;margin:0 0 12px}
+.tarjeta{background:#fff;border:1px solid var(--borde);border-radius:12px;padding:18px 20px;margin-bottom:18px}
+.rejilla{display:grid;gap:18px}
+.r2{grid-template-columns:1fr 1fr}.r3{grid-template-columns:repeat(3,1fr)}.r4{grid-template-columns:repeat(4,1fr)}
+@media(max-width:1000px){.r2,.r3,.r4{grid-template-columns:1fr}}
+.kpi{border-left:6px solid var(--azul)}.kpi.am{border-left-color:var(--amarillo)}.kpi.ro{border-left-color:var(--rojo)}.kpi.ne{border-left-color:var(--negro)}
+.kpi .n{font-size:2rem;font-weight:700}.kpi .t{color:var(--suave)}
+table{width:100%;border-collapse:collapse}
+th,td{padding:10px 8px;border-bottom:1px solid #eceef2;text-align:left;vertical-align:top}
+th{font-size:.82rem;text-transform:uppercase;letter-spacing:.03em;color:var(--suave);font-weight:600}
+tr:hover td{background:#fafbff}
+.etq{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.8rem;font-weight:600;background:#eef2ff;color:#2843a8}
+.etq.ok{background:#dcfce7;color:#166534}.etq.mal{background:#fee2e2;color:#991b1b}.etq.alerta{background:#fef3c7;color:#92400e}.etq.ne{background:#111;color:#fff}
+.btn{display:inline-block;border:0;border-radius:9px;padding:10px 18px;font-size:.95rem;font-weight:600;cursor:pointer;text-decoration:none;background:var(--azul);color:#fff}
+.btn:hover{filter:brightness(1.07)}
+.btn.sec{background:#fff;color:var(--texto);border:1px solid var(--borde)}
+.btn.am{background:var(--amarillo);color:#111}.btn.ro{background:var(--rojo)}.btn.ne{background:var(--negro)}
+.btn.pq{padding:6px 12px;font-size:.85rem}
+form.linea{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+label{display:block;font-weight:600;font-size:.9rem;margin-bottom:4px}
+label .ob{color:var(--rojo)}
+input,select,textarea{width:100%;font-size:1rem;padding:9px 11px;border:1px solid #c5cad6;border-radius:8px;background:#fff;font-family:inherit}
+input:focus,select:focus,textarea:focus{outline:3px solid #bfd0ff;border-color:var(--azul)}
+.campo{margin-bottom:14px}
+.aviso{background:#dcfce7;border:1px solid #86efac;color:#14532d;padding:12px 16px;border-radius:10px;margin-bottom:16px}
+.errores{background:#fee2e2;border:1px solid #fca5a5;color:#7f1d1d;padding:12px 16px;border-radius:10px;margin-bottom:16px}
+.errores li{margin:2px 0}
+.ayuda{color:var(--suave);font-size:.85rem}
+.sistemas a.app{display:flex;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--borde);border-radius:10px;text-decoration:none;color:var(--texto);margin-bottom:8px}
+.sistemas a.app:hover{border-color:var(--azul);background:#f7f9ff}
+.sistemas .ico{width:38px;height:38px;border-radius:9px;display:grid;place-items:center;color:#fff;font-weight:700}
+.hallazgo{border:1px solid var(--borde);border-left:6px solid var(--amarillo);border-radius:10px;padding:12px 14px;margin-bottom:12px}
+.hallazgo.APROBADA{border-left-color:var(--verde)}.hallazgo.RECHAZADA{border-left-color:var(--rojo)}
+.hallazgo .r{white-space:pre-wrap}
+.cita{background:#f8fafc;border-left:3px solid var(--azul);padding:6px 10px;margin:6px 0;font-size:.9rem}
+.bit td{font-size:.88rem}
+pre.det{white-space:pre-wrap;font-size:.75rem;margin:0;color:var(--suave);max-width:420px}
+.login{max-width:430px;margin:9vh auto;background:#fff;border-radius:16px;padding:32px;border:1px solid var(--borde)}
+.login .cab{display:flex;align-items:center;gap:12px;background:var(--negro);margin:-32px -32px 22px;padding:22px 32px;border-radius:16px 16px 0 0;color:#fff}
+.login .cab img{height:46px}
+.vence-pronto{color:var(--rojo);font-weight:700}

@@ -1,0 +1,15 @@
+# ===================================================================
+#  LUCERN - modelo funcional (Prisma)
+#  Un solo "docker compose up -d" levanta:
+#    - AppFlowy Cloud (aplicacion general)      -> http://localhost:8080
+#    - OpenContracts 3.1.1 (aplicacion especializada) -> http://localhost:3000 (API :8000)
+#    - Portal Unico de Prisma (aplicacion especifica) -> http://localhost:4000
+# ===================================================================
+name: lucern
+include:
+  - path: ./appflowy/compose.yml
+    env_file: ./appflowy/.env
+  - path: ./opencontracts/compose.yml
+    env_file: ./.env
+  - path: ./portal/compose.yml
+    env_file: ./.env

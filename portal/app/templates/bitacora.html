@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block titulo %}Bitácora{% endblock %}
+{% block contenido %}
+<h1>Bitácora de auditoría {% if causa %}· {{ causa }}{% endif %}</h1>
+<p class="ayuda">Registro inalterable de cada acción del portal: quién, cuándo, en qué sistema y con qué resultado.</p>
+<div class="tarjeta"><table class="bit"><tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Sistema</th><th>Causa</th><th>Detalle</th><th>Resultado</th></tr>
+{% for b in filas %}<tr><td>{{ b.fecha|fechahora }}</td><td>{{ b.usuario or '' }}<br><span class="ayuda">{{ b.rol or '' }}</span></td><td>{{ b.accion }}</td><td>{{ b.sistema }}</td><td>{{ b.causa or '' }}</td>
+<td><pre class="det">{{ b.detalle|json if b.detalle else '' }}</pre></td><td><span class="etq {{ 'ok' if b.resultado=='OK' else 'alerta' if b.resultado=='ALERTA' else 'mal' }}">{{ b.resultado }}</span></td></tr>{% endfor %}
+</table></div>
+{% endblock %}

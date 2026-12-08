@@ -1,0 +1,44 @@
+# Portal Unico de Lucern (aplicacion especifica desarrollada por Prisma)
+services:
+  portal_db:
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    environment:
+      POSTGRES_DB: lucern_puente
+      POSTGRES_USER: lucern
+      POSTGRES_PASSWORD: lucern
+    volumes:
+      - portal_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lucern -d lucern_puente"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  portal:
+    image: lucern-portal
+    build: .
+    ports:
+      - "4000:4000"
+    environment:
+      PORTAL_SECRET: lucern-portal-secret-2026
+      DATABASE_URL: postgresql://lucern:lucern@portal_db:5432/lucern_puente
+      # AppFlowy (aplicacion general): API interna y URL publica
+      AF_INTERNAL: http://nginx
+      AF_PUBLIC: http://localhost:8080
+      AF_EMAIL: despacho@tribunal.lucern
+      AF_PASSWORD: Lucern2026!
+      # OpenContracts (aplicacion especializada)
+      OC_INTERNAL: http://oc-django:8000
+      OC_PUBLIC: http://localhost:3000
+      OC_API_PUBLIC: http://localhost:8000
+      OC_USER: despacho
+      OC_PASSWORD: Lucern2026!
+      SYNC_SEGUNDOS: "60"
+    depends_on:
+      portal_db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  portal_db_data: {}

@@ -1,0 +1,11 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Lucern · Iniciar sesión</title>
+<link rel="icon" href="/static/logo.svg"><link rel="stylesheet" href="/static/lucern.css"></head>
+<body><div class="login">
+<div class="cab"><img src="/static/logo.svg" alt=""><div><b style="font-size:1.6rem;letter-spacing:.06em">LUCERN</b><br><span style="color:#b9bfcc;font-size:.85rem">Juzgado Tercero de Primera Instancia Civil</span></div></div>
+{% if errores %}<div class="errores">{% for e in errores %}{{ e }}{% endfor %}</div>{% endif %}
+<form method="post" action="/login">
+ <div class="campo"><label>Usuario</label><input name="usuario" autofocus autocomplete="username" placeholder="juez, secretaria o asistente"></div>
+ <div class="campo"><label>Contraseña</label><input name="clave" type="password" autocomplete="current-password"></div>
+ <button class="btn" style="width:100%;padding:13px">Entrar a Lucern</button>
+ <p class="ayuda">Un solo inicio de sesión da acceso a AppFlowy (gestión del despacho) y a OpenContracts (análisis del expediente).</p>
+</form></div></body></html>

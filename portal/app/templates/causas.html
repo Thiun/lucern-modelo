@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% block titulo %}Causas{% endblock %}
+{% block contenido %}
+<h1>Causas del despacho</h1>
+{% if pendientes_af %}<div class="tarjeta" style="border-left:6px solid var(--amarillo)"><h2>Causas cargadas directamente en AppFlowy</h2>
+<p class="ayuda">El portal las detectó al sincronizar. Para que entren a Lucern deben pasar las validaciones (formato, unicidad y campos obligatorios).</p>
+{% for e in pendientes_af %}<form method="post" action="/causas/incorporar" style="display:inline-block;margin:4px"><input type="hidden" name="expediente" value="{{ e }}"><button class="btn am pq">Validar e incorporar {{ e }}</button></form>{% endfor %}</div>{% endif %}
+<div class="tarjeta">
+<form class="linea" method="get">
+ <div><label>Estado procesal</label><select name="estado"><option value="">Todos</option>{% for e in ESTADOS %}<option {{ 'selected' if e==f_estado }}>{{ e }}</option>{% endfor %}</select></div>
+ <div><label>Responsable</label><select name="responsable"><option value="">Todos</option>{% for e in RESPONSABLES %}<option {{ 'selected' if e==f_resp }}>{{ e }}</option>{% endfor %}</select></div>
+ <button class="btn sec">Filtrar</button>
+</form></div>
+<div class="tarjeta"><table>
+<tr><th>Expediente</th><th>Partes</th><th>Materia</th><th>Estado procesal</th><th>Próxima actuación</th><th>Responsable</th><th>Sincronización</th></tr>
+{% for c in causas %}<tr><td><a href="/causas/{{ c.id }}"><b>{{ c.numero_expediente }}</b></a></td><td>{{ c.demandante }}<br><span class="ayuda">contra {{ c.demandado }}</span></td>
+<td>{{ c.materia }}<br><span class="ayuda">{{ c.procedimiento }}</span></td><td><span class="etq">{{ c.estado_procesal }}</span>{% if c.oficio_pendiente %} <span class="etq alerta">Oficio pendiente</span>{% endif %}</td>
+<td>{{ c.proxima_actuacion|fecha }}</td><td>{{ c.responsable or '' }}</td>
+<td><span class="etq {{ 'ok' if c.estado_sync=='sincronizada' else 'mal' }}">{{ c.estado_sync or 'sin mapeo' }}</span></td></tr>
+{% else %}<tr><td colspan="7" class="ayuda">No hay causas con ese filtro.</td></tr>{% endfor %}
+</table></div>
+{% endblock %}
