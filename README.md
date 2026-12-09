@@ -35,11 +35,15 @@ En Linux o macOS, ejecute `./instalar.sh`.
 
 ## 3. Uso diario
 
+Doble clic en estos archivos de la carpeta (no hace falta habilitar scripts en Windows):
+
 | Acción | Archivo |
 |---|---|
-| Encender | `iniciar.ps1`, o `docker compose up -d`. Responde en 1 o 2 minutos. |
-| Apagar sin perder datos | `detener.ps1`, o `docker compose stop` |
-| Volver al estado inicial de la demo (después de ensayar) | `reiniciar-demo.ps1` |
+| Encender (abre Docker Desktop si hace falta y luego el portal) | `Encender Lucern.cmd`. Tarda 1 o 2 minutos. |
+| Apagar sin perder datos (también cierra Docker Desktop) | `Apagar Lucern.cmd` |
+| Volver al estado inicial de la demo (después de ensayar) | `Reiniciar demo.cmd` |
+
+Para tenerlos en el Escritorio, ejecute una vez `crear-accesos-directos.ps1` (clic derecho > Ejecutar con PowerShell); la instalación ya lo hace. En Linux o macOS: `docker compose up -d` y `docker compose stop`.
 
 ## 4. Usuarios
 
