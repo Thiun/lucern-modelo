@@ -58,6 +58,7 @@ for ($i = 0; $i -lt 60; $i++) {
         if ($s.portal -and $s.appflowy -and $s.opencontracts -and $s.bd_puente) { break } } catch {}
   Start-Sleep 10
 }
+& (Join-Path $PSScriptRoot "crear-accesos-directos.ps1")
 Write-Host ""
 Write-Host "Listo. Portal Unico: http://localhost:4000  (juez / lucern2026)" -ForegroundColor Green
 Start-Process "http://localhost:4000"
