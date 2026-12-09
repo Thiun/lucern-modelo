@@ -9,25 +9,27 @@ import requests
 B = os.environ.get("LUCERN_PORTAL", "http://localhost:4000")
 AQUI = os.path.dirname(os.path.abspath(__file__))
 
+# Valores alineados con la configuración evaluada en el SRS (materia Civil/Mercantil, seis etapas procesales,
+# tipo de evento, estado de oficio y responsables Juez/Secretaría/Asistente/Pasante).
 CAUSAS = [
     dict(numero_expediente="AP11-V-2026-000842", demandante="Inversiones Sol del Ávila, C.A.", demandado="Constructora y Servicios El Samán, C.A.",
-         materia="Cobro de dólares", procedimiento="Ordinario", estado_procesal="Sentencia", fecha_admision="2026-02-09",
-         proxima_actuacion="2026-12-16", responsable="Juez", cuantia_usd="17.000,00", oficio_pendiente="on"),
+         materia="Mercantil", procedimiento="Ordinario", estado_procesal="Sentencia", fecha_ingreso="2026-02-03",
+         fecha_vencimiento="2026-12-16", tipo_evento="Vencimiento de lapso", responsable="Juez", estado_oficio="Pendiente de respuesta"),
     dict(numero_expediente="AP11-V-2026-000815", demandante="Bienes Raíces Altamira, C.A.", demandado="Distribuidora La Candelaria, C.A.",
-         materia="Resolución de contrato", procedimiento="Ordinario", estado_procesal="Pruebas", fecha_admision="2026-01-26",
-         proxima_actuacion="2026-12-10", responsable="Asistente 1", cuantia_usd="12.000,00", oficio_pendiente="on"),
+         materia="Mercantil", procedimiento="Ordinario", estado_procesal="Evacuación de pruebas", fecha_ingreso="2026-01-26",
+         fecha_vencimiento="2026-12-10", tipo_evento="Audiencia", responsable="Asistente", estado_oficio="Pendiente de respuesta"),
     dict(numero_expediente="AP11-M-2026-000731", demandante="Financiadora Caribe, C.A.", demandado="Comercial Los Próceres, C.A.",
-         materia="Cobro de bolívares", procedimiento="Intimación", estado_procesal="Citación", fecha_admision="2026-03-03",
-         proxima_actuacion="2026-12-09", responsable="Secretaría", cuantia_usd="8.500,00"),
+         materia="Mercantil", procedimiento="Intimación", estado_procesal="Citación", fecha_ingreso="2026-03-03",
+         fecha_vencimiento="2026-12-11", tipo_evento="Día de despacho", responsable="Secretaría", estado_oficio="Respondido"),
     dict(numero_expediente="AP11-V-2026-000799", demandante="María Elena Ruiz Torres", demandado="José Gregorio Ruiz Torres",
-         materia="Partición", procedimiento="Ordinario", estado_procesal="Contestación", fecha_admision="2026-04-14",
-         proxima_actuacion="2026-12-14", responsable="Asistente 2", cuantia_usd=""),
+         materia="Civil", procedimiento="Ordinario", estado_procesal="Admisión", fecha_ingreso="2026-11-30",
+         fecha_vencimiento="2026-12-14", tipo_evento="Vencimiento de lapso", responsable="Pasante", estado_oficio="Sin oficios"),
     dict(numero_expediente="AP11-V-2026-000867", demandante="Transporte Guaraira, C.A.", demandado="Aseguradora Tamanaco Sur, C.A.",
-         materia="Daños y perjuicios", procedimiento="Ordinario", estado_procesal="Informes", fecha_admision="2026-05-20",
-         proxima_actuacion="2026-12-18", responsable="Juez", cuantia_usd="30.000,00"),
+         materia="Civil", procedimiento="Ordinario", estado_procesal="Evacuación de pruebas", fecha_ingreso="2026-05-20",
+         fecha_vencimiento="2026-12-18", tipo_evento="Compromiso del juez", responsable="Juez", estado_oficio="Sin oficios"),
     dict(numero_expediente="AP11-V-2026-000870", demandante="Inversiones Galipán 2020, C.A.", demandado="Luis Fernando Quintero Rivas",
-         materia="Desalojo", procedimiento="Oral", estado_procesal="Admisión", fecha_admision="2026-06-02",
-         proxima_actuacion="2026-12-11", responsable="Secretaría", cuantia_usd="6.000,00", oficio_pendiente="on"),
+         materia="Civil", procedimiento="Oral", estado_procesal="Ingreso de libelo", fecha_ingreso="2026-12-02",
+         fecha_vencimiento="2026-12-11", tipo_evento="Vencimiento de lapso", responsable="Secretaría", estado_oficio="Sin oficios"),
 ]
 ESCRITOS = [("Libelo", "Libelo de demanda", "01-Libelo-de-demanda.pdf"), ("Auto", "Auto de admisión", "02-Auto-de-admision.pdf"),
             ("Contestación", "Contestación de la demanda", "03-Contestacion-de-la-demanda.pdf"),
@@ -62,7 +64,9 @@ def main():
     juez, sec = sesion("juez"), sesion("secretaria")
     print("1) Verificando estructura de trabajo:", resultado(juez.post(B + "/admin/aprovisionar")))
     for titulo, f in [("Código Civil de Venezuela (extracto: contratos y obligaciones)", "Codigo-Civil-extracto-obligaciones.pdf"),
-                      ("Código de Procedimiento Civil (extracto)", "Codigo-de-Procedimiento-Civil-extracto.pdf")]:
+                      ("Código de Procedimiento Civil (extracto)", "Codigo-de-Procedimiento-Civil-extracto.pdf"),
+                      ("Sentencia de referencia (ficticia) de la Sala de Casación Civil: congruencia y carga de la prueba",
+                       "Sentencia-ficticia-Sala-Casacion-Civil-congruencia-y-carga-de-la-prueba.pdf")]:
         with open(os.path.join(AQUI, "normativa", f), "rb") as fh:
             print("2) Normativa:", resultado(juez.post(B + "/admin/normativa", data={"titulo": titulo}, files={"archivo": (f, fh, "application/pdf")})))
     for c in CAUSAS:
@@ -79,15 +83,20 @@ def main():
             print("4) Escrito:", resultado(sec.post(B + f"/causas/{cid}/documentos", data={"tipo": tipo, "titulo": titulo},
                                                     files={"archivo": (f, fh, "application/pdf")})))
     print("5) Tarea:", resultado(juez.post(B + f"/causas/{cid}/tareas", data={
-        "titulo": "Proyecto de sentencia AP11-V-2026-000842", "responsable": "Asistente 1", "fecha_limite": "2026-12-14",
+        "titulo": "Proyecto de sentencia AP11-V-2026-000842", "responsable": "Asistente", "fecha_limite": "2026-12-14",
         "directrices": "Verificar el nombre de la parte demandada en la dispositiva; Recalcular el saldo deudor (25.000 − 8.000); "
                        "Calificar el pago de USD 8.000 de la misma forma en narrativa y motiva; Citar arts. 1.264 y 1.354 CC"})))
     print("5) Tarea:", resultado(juez.post(B + f"/causas/{cid}/tareas", data={
         "titulo": "Ratificar oficio al banco (prueba de informes)", "responsable": "Secretaría", "fecha_limite": "2026-12-10",
         "directrices": "Verificar acuse de recibo; Agregar respuesta al expediente"})))
     c870 = id_causa(sec, "AP11-V-2026-000870")
+    print("5) Tarea:", resultado(juez.post(B + f"/causas/{c870}/tareas", data={
+        "titulo": "Redactar auto de admisión AP11-V-2026-000870", "responsable": "Pasante", "fecha_limite": "2026-12-11",
+        "directrices": "Usar el modelo base del repositorio; Verificar la identificación de las partes"})))
     print("6) Borrador:", resultado(sec.post(B + f"/causas/{c870}/borrador", data={"modelo": "Auto de admisión"})))
     print("6) Borrador:", resultado(sec.post(B + f"/causas/{cid}/borrador", data={"modelo": "Sentencia definitiva (estructura art. 243 CPC)"})))
+    r = juez.post(B + f"/causas/{cid}/extraccion", allow_redirects=False)
+    print("6b) Extracción de datos clave preparada en OpenContracts:", r.headers.get("location", r.status_code))
     print("7) Sincronización:", resultado(juez.post(B + "/sincronizar")))
     print("\nListo. Abra http://localhost:4000 (usuario: juez / clave: lucern2026).")
 

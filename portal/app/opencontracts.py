@@ -136,6 +136,42 @@ class OpenContracts:
             raise OpenContractsError(r["message"])
         return r["obj"]["id"]
 
+    # -------- IA: extraccion estructurada (Extracts) --------
+    def crear_extraccion(self, corpus_id, nombre, columnas, documento_ids, iniciar=False):
+        """Prepara un Extract de OpenContracts: fieldset con una columna por dato clave,
+        extract sobre el corpus y documentos agregados. Ejecutarlo (iniciar=True) requiere
+        la clave del modelo de lenguaje configurada en OpenContracts."""
+        fs = self._gql("""mutation($n:String!,$d:String!){createFieldset(name:$n,description:$d){ok message obj{id}}}""",
+                       {"n": nombre, "d": "Datos clave del expediente extraídos por la IA de OpenContracts"})["createFieldset"]
+        if not fs["ok"]:
+            raise OpenContractsError(fs["message"])
+        fs_id = fs["obj"]["id"]
+        for col, pregunta in columnas:
+            r = self._gql("""mutation($f:ID!,$n:String!,$q:String!,$i:String!){createColumn(fieldsetId:$f,name:$n,query:$q,
+                instructions:$i,outputType:"str",extractIsList:false){ok message}}""",
+                          {"f": fs_id, "n": col, "q": pregunta, "i": pregunta})["createColumn"]
+            if not r["ok"]:
+                raise OpenContractsError(r["message"])
+        ex = self._gql("""mutation($c:ID,$f:ID,$n:String!){createExtract(corpusId:$c,fieldsetId:$f,name:$n){ok msg obj{id}}}""",
+                       {"c": corpus_id, "f": fs_id, "n": nombre})["createExtract"]
+        if not ex["ok"]:
+            raise OpenContractsError(ex["msg"])
+        ex_id = ex["obj"]["id"]
+        if documento_ids:
+            self._gql("""mutation($d:[ID]!,$e:ID!){addDocsToExtract(documentIds:$d,extractId:$e){ok message}}""",
+                      {"d": documento_ids, "e": ex_id})
+        if iniciar:
+            self._gql("""mutation($e:ID!){startExtract(extractId:$e){ok message}}""", {"e": ex_id})
+        return ex_id
+
+    def extracciones(self, corpus_id):
+        d = self._gql("""query($c:ID){extracts(corpus:$c){edges{node{id name started finished}}}}""", {"c": corpus_id})
+        return [e["node"] for e in d["extracts"]["edges"]]
+
+    @staticmethod
+    def url_extraccion(extract_id):
+        return f"{OC_PUBLIC}/extracts/{extract_id}"
+
     # -------- enlaces publicos --------
     @staticmethod
     def url_corpus(creador_slug, corpus_slug):

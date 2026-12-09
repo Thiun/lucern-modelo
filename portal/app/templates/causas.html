@@ -11,10 +11,10 @@
  <button class="btn sec">Filtrar</button>
 </form></div>
 <div class="tarjeta"><table>
-<tr><th>Expediente</th><th>Partes</th><th>Materia</th><th>Estado procesal</th><th>Próxima actuación</th><th>Responsable</th><th>Sincronización</th></tr>
+<tr><th>Expediente</th><th>Partes</th><th>Materia</th><th>Estado procesal</th><th>Fecha de vencimiento</th><th>Responsable</th><th>Sincronización</th></tr>
 {% for c in causas %}<tr><td><a href="/causas/{{ c.id }}"><b>{{ c.numero_expediente }}</b></a></td><td>{{ c.demandante }}<br><span class="ayuda">contra {{ c.demandado }}</span></td>
-<td>{{ c.materia }}<br><span class="ayuda">{{ c.procedimiento }}</span></td><td><span class="etq">{{ c.estado_procesal }}</span>{% if c.oficio_pendiente %} <span class="etq alerta">Oficio pendiente</span>{% endif %}</td>
-<td>{{ c.proxima_actuacion|fecha }}</td><td>{{ c.responsable or '' }}</td>
+<td>{{ c.materia }}<br><span class="ayuda">{{ c.procedimiento }}</span></td><td><span class="etq">{{ c.estado_procesal }}</span>{% if c.estado_oficio=='Pendiente de respuesta' %} <span class="etq alerta">Oficio pendiente</span>{% endif %}</td>
+<td>{{ c.fecha_vencimiento|fecha }}{% if c.tipo_evento %}<br><span class="ayuda">{{ c.tipo_evento }}</span>{% endif %}</td><td>{{ c.responsable or '' }}</td>
 <td><span class="etq {{ 'ok' if c.estado_sync=='sincronizada' else 'mal' }}">{{ c.estado_sync or 'sin mapeo' }}</span></td></tr>
 {% else %}<tr><td colspan="7" class="ayuda">No hay causas con ese filtro.</td></tr>{% endfor %}
 </table></div>

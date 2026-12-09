@@ -15,7 +15,8 @@ from starlette.middleware.sessions import SessionMiddleware
 from . import db, servicios as s
 from .appflowy import AF_PUBLIC, AppFlowy
 from .opencontracts import OC_API_PUBLIC, OC_PUBLIC, OpenContracts
-from .validaciones import (ESTADOS, MATERIAS, PROCEDIMIENTOS, RESPONSABLES, TIPOS_ESCRITO, dias_de_despacho)
+from .validaciones import (ESTADOS, ESTADOS_OFICIO, MATERIAS, PROCEDIMIENTOS, RESPONSABLES, TIPOS_ESCRITO, TIPOS_EVENTO,
+                           dias_de_despacho)
 
 BASE = os.path.dirname(__file__)
 app = FastAPI(title="Portal Único Lucern")
@@ -141,8 +142,8 @@ def sso_opencontracts(req: Request, destino: str = "/corpuses"):
 # ----------------------------- inicio -----------------------------
 @app.get("/", response_class=HTMLResponse)
 def inicio(req: Request):
-    causas = db.q("SELECT c.*, m.estado_sync FROM causas c LEFT JOIN mapeo_ids m ON m.causa_id=c.id ORDER BY proxima_actuacion NULLS LAST")
-    proximas = [c for c in causas if c["proxima_actuacion"] and c["proxima_actuacion"] >= date.today()][:6]
+    causas = db.q("SELECT c.*, m.estado_sync FROM causas c LEFT JOIN mapeo_ids m ON m.causa_id=c.id ORDER BY fecha_vencimiento NULLS LAST")
+    proximas = [c for c in causas if c["fecha_vencimiento"] and c["fecha_vencimiento"] >= date.today()][:6]
     pendientes = db.q1("SELECT count(*) n FROM hallazgos WHERE decision='PENDIENTE'")["n"]
     sync = db.config_get("ultima_sync")
     ult = db.q("SELECT * FROM bitacora ORDER BY id DESC LIMIT 8")
@@ -224,7 +225,7 @@ def causas(req: Request, estado: str = "", responsable: str = ""):
 @app.get("/causas/nueva", response_class=HTMLResponse)
 def nueva(req: Request):
     return render(req, "nueva.html", d=req.session.pop("form", {}), MATERIAS=MATERIAS, PROCEDIMIENTOS=PROCEDIMIENTOS,
-                  RESPONSABLES=RESPONSABLES, ESTADOS=ESTADOS)
+                  RESPONSABLES=RESPONSABLES, ESTADOS=ESTADOS, TIPOS_EVENTO=TIPOS_EVENTO, ESTADOS_OFICIO=ESTADOS_OFICIO)
 
 
 @app.post("/causas")
@@ -233,7 +234,6 @@ async def crear(req: Request):
     if u["rol"] == "EQUIPO":
         return volver(req, "/causas", errores=["El registro de causas corresponde a la Secretaría o al Juez."])
     form = dict(await req.form())
-    form["oficio_pendiente"] = form.get("oficio_pendiente") == "on"
     causa, errores = s.registrar_causa(dict(form), u["usuario"], u["rol"])
     if errores:
         req.session["form"] = {k: v for k, v in form.items()}
@@ -262,7 +262,8 @@ def detalle(req: Request, cid: int):
                   tareas=db.q("SELECT * FROM tareas WHERE causa_id=%s ORDER BY creado_en DESC", (cid,)),
                   hallazgos=db.q("SELECT * FROM hallazgos WHERE causa_id=%s ORDER BY id", (cid,)),
                   bit=db.q("SELECT * FROM bitacora WHERE causa=%s ORDER BY id DESC LIMIT 25", (c["numero_expediente"],)),
-                  ESTADOS=ESTADOS, RESPONSABLES=RESPONSABLES, TIPOS=TIPOS_ESCRITO, MODELOS=list(k["af_modelos"].keys()),
+                  ESTADOS=ESTADOS, RESPONSABLES=RESPONSABLES, TIPOS=TIPOS_ESCRITO, TIPOS_EVENTO=TIPOS_EVENTO,
+                  ESTADOS_OFICIO=ESTADOS_OFICIO, MODELOS=list(k["af_modelos"].keys()),
                   url_af=AppFlowy.url_vista(c["af_workspace_id"], k["af_causas_view"], c["af_row_id"]) if c.get("af_row_id") else None,
                   url_oc_path=f"/c/{c['oc_creator_slug']}/{c['oc_corpus_slug']}" if c.get("oc_corpus_slug") else None)
 
@@ -271,8 +272,9 @@ def detalle(req: Request, cid: int):
 async def estado(req: Request, cid: int):
     u = usuario(req)
     f = dict(await req.form())
-    errores = s.actualizar_causa(cid, {"estado_procesal": f.get("estado_procesal"), "proxima_actuacion": f.get("proxima_actuacion") or None,
-                                       "responsable": f.get("responsable"), "oficio_pendiente": f.get("oficio_pendiente") == "on"},
+    errores = s.actualizar_causa(cid, {"estado_procesal": f.get("estado_procesal"), "fecha_vencimiento": f.get("fecha_vencimiento") or None,
+                                       "tipo_evento": f.get("tipo_evento") or None, "responsable": f.get("responsable"),
+                                       "estado_oficio": f.get("estado_oficio")},
                                  u["usuario"], u["rol"])
     return volver(req, f"/causas/{cid}", aviso=None if errores else "Estado actualizado en Lucern y en AppFlowy.", errores=errores or None)
 
@@ -300,6 +302,20 @@ def tarea(req: Request, cid: int, titulo: str = Form(...), responsable: str = Fo
     errores = s.asignar_tarea(cid, titulo, responsable, directrices, fecha_limite or None, u["usuario"], u["rol"])
     return volver(req, f"/causas/{cid}", aviso=None if errores else "Tarea publicada en el tablero del despacho (AppFlowy).",
                   errores=errores or None)
+
+
+@app.post("/causas/{cid}/extraccion")
+def extraccion(req: Request, cid: int):
+    u = usuario(req)
+    if u["rol"] != "JUEZ":
+        return volver(req, f"/causas/{cid}", errores=["Solo el juez puede preparar la extracción de datos clave."])
+    try:
+        ex_id, errores = s.preparar_extraccion(cid, u["usuario"], u["rol"])
+    except Exception as e:  # noqa: BLE001
+        return volver(req, f"/causas/{cid}", errores=[f"No se pudo preparar la extracción en OpenContracts: {e}"])
+    if errores:
+        return volver(req, f"/causas/{cid}", errores=errores)
+    return RedirectResponse(f"/sso/opencontracts?destino=/extracts/{ex_id}", status_code=303)
 
 
 @app.post("/causas/{cid}/hallazgos/importar")

@@ -7,15 +7,16 @@
 <table>
 <tr><th>Demandante</th><td>{{ c.demandante }}</td><th>Demandado</th><td>{{ c.demandado }}</td></tr>
 <tr><th>Materia</th><td>{{ c.materia }}</td><th>Procedimiento</th><td>{{ c.procedimiento }}</td></tr>
-<tr><th>Admisión</th><td>{{ c.fecha_admision|fecha }}</td><th>Cuantía</th><td>{{ c.cuantia_usd|usd }}</td></tr>
-<tr><th>Próxima actuación</th><td>{{ c.proxima_actuacion|fecha }}{% set d = c.proxima_actuacion|dias %}{% if d is not none %} · <span class="{{ 'vence-pronto' if d<=3 }}">{{ d }} días de despacho</span>{% endif %}</td><th>Responsable</th><td>{{ c.responsable or '' }}</td></tr>
+<tr><th>Fecha de ingreso</th><td>{{ c.fecha_ingreso|fecha }}</td><th>Estado de oficio</th><td>{% if c.estado_oficio=='Pendiente de respuesta' %}<span class="etq alerta">{{ c.estado_oficio }}</span>{% else %}{{ c.estado_oficio }}{% endif %}</td></tr>
+<tr><th>Fecha de vencimiento</th><td>{{ c.fecha_vencimiento|fecha }}{% if c.tipo_evento %} · {{ c.tipo_evento }}{% endif %}{% set d = c.fecha_vencimiento|dias %}{% if d is not none %} · <span class="{{ 'vence-pronto' if d<=3 }}">≈ {{ d }} días hábiles</span>{% endif %}</td><th>Responsable</th><td>{{ c.responsable or '' }}</td></tr>
 </table>
 {% if u.rol != 'EQUIPO' %}
 <form class="linea" method="post" action="/causas/{{ c.id }}/estado" style="margin-top:14px">
  <div><label>Estado procesal</label><select name="estado_procesal">{% for e in ESTADOS %}<option {{ 'selected' if e==c.estado_procesal }}>{{ e }}</option>{% endfor %}</select></div>
- <div><label>Próxima actuación</label><input type="date" name="proxima_actuacion" value="{{ c.proxima_actuacion or '' }}"></div>
+ <div><label>Fecha de vencimiento</label><input type="date" name="fecha_vencimiento" value="{{ c.fecha_vencimiento or '' }}"></div>
+ <div><label>Tipo de evento</label><select name="tipo_evento"><option value="">—</option>{% for e in TIPOS_EVENTO %}<option {{ 'selected' if e==c.tipo_evento }}>{{ e }}</option>{% endfor %}</select></div>
  <div><label>Responsable</label><select name="responsable">{% for e in RESPONSABLES %}<option {{ 'selected' if e==c.responsable }}>{{ e }}</option>{% endfor %}</select></div>
- <div><label><input type="checkbox" name="oficio_pendiente" style="width:auto" {{ 'checked' if c.oficio_pendiente }}> Oficio pendiente</label></div>
+ <div><label>Estado de oficio</label><select name="estado_oficio">{% for e in ESTADOS_OFICIO %}<option {{ 'selected' if e==c.estado_oficio }}>{{ e }}</option>{% endfor %}</select></div>
  <button class="btn">Guardar y sincronizar</button>
 </form>{% endif %}
 </div>
@@ -54,6 +55,7 @@
 <div class="tarjeta" id="hallazgos"><h2>3 · Hallazgos de la IA: decisión del juez</h2>
 <p class="ayuda">Las respuestas del asistente de OpenContracts llegan aquí con sus fuentes. Solo el juez las aprueba o rechaza; la decisión queda en la bitácora y en Discussions de OpenContracts.</p>
 <form method="post" action="/causas/{{ c.id }}/hallazgos/importar" style="display:inline"><button class="btn">Traer respuestas de OpenContracts</button></form>
+{% if u.rol == 'JUEZ' %}<form method="post" action="/causas/{{ c.id }}/extraccion" style="display:inline;margin-left:10px" target="_blank"><button class="btn sec" title="Demandante, demandado, fecha de la demanda y pretensión principal">{% if c.oc_extract_id %}Ver extracción de datos clave{% else %}Preparar extracción de datos clave{% endif %}</button></form>{% endif %}
 <details style="display:inline-block;margin-left:10px"><summary class="btn sec pq">Registrar hallazgo manual</summary>
 <form method="post" action="/causas/{{ c.id }}/hallazgos/manual" style="margin-top:8px;min-width:520px"><div class="campo"><label>Hallazgo</label><textarea name="texto" rows="3" required></textarea></div>
 <div class="campo"><label>Cita (documento y página)</label><input name="fuente"></div><button class="btn sec">Registrar</button></form></details>

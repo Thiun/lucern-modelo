@@ -3,18 +3,18 @@
 <h1>Despacho · {{ u.nombre }}</h1>
 <div class="rejilla r4">
   <div class="tarjeta kpi"><div class="n">{{ causas|length }}</div><div class="t">Causas en el despacho</div></div>
-  <div class="tarjeta kpi am"><div class="n">{{ proximas|length }}</div><div class="t">Actuaciones próximas</div></div>
+  <div class="tarjeta kpi am"><div class="n">{{ proximas|length }}</div><div class="t">Vencimientos y audiencias próximos</div></div>
   <div class="tarjeta kpi ro"><div class="n">{{ pendientes }}</div><div class="t">Hallazgos de IA por decidir</div></div>
   <div class="tarjeta kpi ne"><div class="n" style="font-size:1.05rem;padding-top:10px">{{ (sync.fecha[:16]|replace('T',' ')) if sync else 'pendiente' }}</div><div class="t">Última sincronización (UTC)</div></div>
 </div>
 <div class="rejilla r2">
-<div class="tarjeta"><h2>Próximas actuaciones y lapsos</h2>
-<table><tr><th>Expediente</th><th>Actuación</th><th>Fecha</th><th>Días de despacho</th></tr>
-{% for c in proximas %}{% set d = c.proxima_actuacion|dias %}
-<tr><td><a href="/causas/{{ c.id }}">{{ c.numero_expediente }}</a></td><td>{{ c.estado_procesal }}</td><td>{{ c.proxima_actuacion|fecha }}</td>
+<div class="tarjeta"><h2>Próximos vencimientos y audiencias</h2>
+<table><tr><th>Expediente</th><th>Evento</th><th>Fecha</th><th>Días hábiles (aprox.)</th></tr>
+{% for c in proximas %}{% set d = c.fecha_vencimiento|dias %}
+<tr><td><a href="/causas/{{ c.id }}">{{ c.numero_expediente }}</a></td><td>{{ c.tipo_evento }}<br><span class="ayuda">{{ c.estado_procesal }}</span></td><td>{{ c.fecha_vencimiento|fecha }}</td>
 <td class="{{ 'vence-pronto' if d is not none and d <= 3 }}">{{ d }} {% if d is not none and d <= 3 %}⚠{% endif %}</td></tr>
 {% else %}<tr><td colspan="4" class="ayuda">No hay actuaciones programadas.</td></tr>{% endfor %}
-</table><p class="ayuda">Días de lunes a viernes; no descuenta feriados ni días sin despacho.</p></div>
+</table><p class="ayuda">Estimación de lunes a viernes; no descuenta feriados ni días sin despacho. Los días de despacho del tribunal se registran en el calendario judicial de AppFlowy.</p></div>
 <div class="tarjeta"><h2>Integración</h2>
 <form method="post" action="/sincronizar"><button class="btn">⟳ Sincronizar AppFlowy y OpenContracts ahora</button></form>
 {% if sync %}<p class="ayuda">Resultado: {{ sync.resumen.actualizadas }} causa(s) actualizadas desde AppFlowy · {{ sync.resumen.documentos_oc }} documento(s) en OpenContracts

@@ -18,7 +18,7 @@ echo "3/5 Creando contenedores..."
 docker compose create
 if [ ! -f respaldo/.restaurado ]; then
   echo "4/5 Restaurando datos de demostracion..."
-  for v in minio_data oc_media oc_postgres_data portal_db_data postgres_data; do
+  for v in minio_data oc_media oc_postgres_data portal_db_data postgres_data redis_data; do
     docker run --rm -v "lucern_${v}:/v" -v "$PWD/respaldo:/b" alpine sh -c "rm -rf /v/* /v/..?* /v/.[!.]* 2>/dev/null; tar xzf /b/$v.tgz -C /v"
   done
   touch respaldo/.restaurado

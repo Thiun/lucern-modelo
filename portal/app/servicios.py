@@ -1,29 +1,36 @@
 """Logica de integracion del Portal Unico: aprovisionamiento, registro de causas,
 sincronizacion AppFlowy <-> BD puente <-> OpenContracts, borradores, tareas y hallazgos."""
 import json
+import os
 import re
 from datetime import date, datetime, timezone
 
 from . import db
 from .appflowy import AppFlowy, AppFlowyError, ESPACIO, doc
 from .opencontracts import OpenContracts, OpenContractsError
-from .validaciones import (ESTADOS, ESTADOS_TAREA, MATERIAS, PROCEDIMIENTOS, RESPONSABLES, TIPOS_ESCRITO,
+from .validaciones import (ESTADOS, ESTADOS_OFICIO, ESTADOS_TAREA, MATERIAS, PROCEDIMIENTOS, RESPONSABLES, TIPOS_CRITERIO,
+                           TIPOS_ESCRITO, TIPOS_EVENTO,
                            PATRON_EXPEDIENTE, validar_causa)
 
 af = AppFlowy()
 oc = OpenContracts()
 
-# Campos de la base "Causas" en AppFlowy (nombre, tipo, opciones)
+# Campos de la base "Causas" en AppFlowy (nombre, tipo, opciones). Son las 10 propiedades evaluadas en el SRS
+# (Fig. A34) más dos que exige la integración: Procedimiento (lo usan los criterios, RF-AF-10) y el enlace al
+# expediente digital de OpenContracts. "Fecha de vencimiento" va primero porque la vista de calendario usa
+# el primer campo de fecha.
 CAMPOS_CAUSAS = [
+    ("Fecha de vencimiento", 2, None),
     ("Demandante", 0, None), ("Demandado", 0, None),
-    ("Materia", 3, MATERIAS), ("Procedimiento", 3, PROCEDIMIENTOS), ("Estado procesal", 3, ESTADOS),
-    ("Fecha de admisión", 2, None), ("Próxima actuación", 2, None),
-    ("Responsable", 3, RESPONSABLES), ("Cuantía (USD)", 1, None), ("Oficio pendiente", 5, None),
+    ("Materia", 3, MATERIAS), ("Procedimiento", 3, PROCEDIMIENTOS),
+    ("Fecha de ingreso", 2, None), ("Estado procesal", 3, ESTADOS), ("Tipo de evento", 3, TIPOS_EVENTO),
+    ("Responsable", 3, RESPONSABLES), ("Estado de oficio", 3, ESTADOS_OFICIO),
     ("Expediente digital (OpenContracts)", 6, None),
 ]
 CAMPOS_TAREAS = [("Expediente", 0, None), ("Responsable", 3, RESPONSABLES), ("Fecha límite", 2, None),
                  ("Directrices del juez", 0, None), ("Estado de la tarea", 3, ESTADOS_TAREA)]
-CAMPOS_CRITERIOS = [("Materia", 3, MATERIAS), ("Procedimiento", 3, PROCEDIMIENTOS), ("Fuente", 0, None),
+CAMPOS_CRITERIOS = [("Materia", 3, MATERIAS), ("Procedimiento", 3, PROCEDIMIENTOS), ("Tipo", 3, TIPOS_CRITERIO),
+                    ("Fuente", 0, None),
                     ("Expediente de origen", 0, None), ("Fecha", 2, None)]
 TIPO_FECHA = {"date_format": 4, "time_format": 1, "timezone_id": "America/Caracas"}
 TIPO_USD = {"format": 1, "scale": 2, "symbol": "USD", "name": "Number"}
@@ -50,6 +57,19 @@ MODELOS = {
         ("h2", "III. Dispositiva (decisión expresa, positiva y precisa)"), ("p", "[DECISIÓN Y CONDENA]"),
         ("quote", "Antes de firmar: verificar nombres de las partes, operaciones aritméticas y coherencia entre narrativa y motiva.")),
 }
+
+
+CRITERIOS_INICIALES = [
+    ("Cómputo de lapsos probatorios en días de despacho", "Civil", "Ordinario", "Criterio reiterado",
+     "Los lapsos procesales se computan por días de despacho del tribunal (art. 197 CPC). Antes de fijar un vencimiento, "
+     "verificar el libro diario y el calendario judicial."),
+    ("Validez probatoria de transferencias bancarias digitales", "Mercantil", "Ordinario", "Criterio reiterado",
+     "La impresión del comprobante electrónico de una transferencia se valora como prueba si no es impugnada; si se "
+     "impugna, se ratifica con prueba de informes a la entidad bancaria."),
+    ("Revisar nombres y montos antes de firmar", "Mercantil", "Breve", "Nota colaborativa",
+     "Nota del equipo: antes de pasar un borrador al juez, comparar el nombre de las partes y las operaciones "
+     "aritméticas de la dispositiva con el libelo y la contestación."),
+]
 
 
 def ahora():
@@ -96,8 +116,17 @@ def aprovisionar(usuario="sistema"):
     cfg["af_causas_view"], cfg["af_causas_db"] = asegurar_db(
         "Causas", 1, CAMPOS_CAUSAS, "Listado general",
         vistas=[("Calendario judicial", 3), ("Consulta parametrizada", 1), ("Oficios pendientes", 1)])
-    cfg["af_tareas_view"], cfg["af_tareas_db"] = asegurar_db("Tablero de tareas del despacho", 2, CAMPOS_TAREAS, "Tablero Kanban")
+    cfg["af_tareas_view"], cfg["af_tareas_db"] = asegurar_db("Tablero de tareas del despacho", 2, CAMPOS_TAREAS, "Tablero Kanban",
+        vistas=[("Lista de tareas", 1)])
     cfg["af_criterios_view"], cfg["af_criterios_db"] = asegurar_db("Criterios jurídicos y notas", 1, CAMPOS_CRITERIOS, "Criterios por materia")
+
+    # Criterios y notas iniciales del despacho (los mismos temas de la Fig. A50 del SRS)
+    ws_, dbc = ws, cfg["af_criterios_db"]
+    prim = _campo_primario(ws_, dbc)
+    if not any((f["cells"].get(prim) or "").strip() for f in af.filas(ws_, dbc)):  # filas vacias de AppFlowy no cuentan
+        for titulo, mat, proc, tipo, texto in CRITERIOS_INICIALES:
+            af.upsert_fila(ws_, dbc, f"criterio|{titulo}", {prim: titulo, "Materia": mat, "Procedimiento": proc, "Tipo": tipo,
+                                                         "Fuente": "Despacho", "Fecha": "2026-11-20"}, documento=texto)
 
     repo = af.buscar_hijo(nodo, "Repositorio del tribunal")
     repo_id = repo["view_id"] if repo else af.crear_pagina(ws, esp_id, 0, "Repositorio del tribunal", doc(
@@ -142,13 +171,11 @@ def _celdas_causa(c, url_oc=None):
     celdas = {
         "Demandante": c["demandante"], "Demandado": c["demandado"], "Materia": c["materia"],
         "Procedimiento": c["procedimiento"], "Estado procesal": c["estado_procesal"],
-        "Fecha de admisión": str(c["fecha_admision"]), "Responsable": c.get("responsable") or "",
-        "Oficio pendiente": bool(c.get("oficio_pendiente")),
+        "Fecha de ingreso": str(c["fecha_ingreso"]), "Responsable": c.get("responsable") or "",
+        "Estado de oficio": c.get("estado_oficio") or "Sin oficios",
+        "Fecha de vencimiento": str(c["fecha_vencimiento"]) if c.get("fecha_vencimiento") else "",
+        "Tipo de evento": c.get("tipo_evento") or "",
     }
-    if c.get("proxima_actuacion"):
-        celdas["Próxima actuación"] = str(c["proxima_actuacion"])
-    if c.get("cuantia_usd") is not None:
-        celdas["Cuantía (USD)"] = float(c["cuantia_usd"])
     if url_oc:
         celdas["Expediente digital (OpenContracts)"] = url_oc
     return celdas
@@ -188,11 +215,12 @@ def registrar_causa(datos, usuario, rol, origen="portal"):
 
     exp = datos["numero_expediente"]
     causa = db.q1("""INSERT INTO causas (numero_expediente, demandante, demandado, materia, procedimiento,
-        estado_procesal, fecha_admision, proxima_actuacion, responsable, cuantia_usd, oficio_pendiente, origen, creado_por)
+        estado_procesal, fecha_ingreso, fecha_vencimiento, tipo_evento, responsable, estado_oficio, origen, creado_por)
         VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
                   (exp, datos["demandante"].strip(), datos["demandado"].strip(), datos["materia"], datos["procedimiento"],
-                   datos.get("estado_procesal") or "Admisión", datos["fecha_admision"], datos.get("proxima_actuacion") or None,
-                   datos.get("responsable") or None, datos.get("cuantia_usd"), bool(datos.get("oficio_pendiente")),
+                   datos.get("estado_procesal") or "Ingreso de libelo", datos["fecha_ingreso"],
+                   datos.get("fecha_vencimiento") or None, datos.get("tipo_evento") or None,
+                   datos.get("responsable") or None, datos.get("estado_oficio") or "Sin oficios",
                    origen, usuario))
     db.bitacora("Causa registrada en la tabla maestra", "Portal (BD puente)", usuario, rol, exp,
                 {"id": causa["id"], "origen": origen})
@@ -225,14 +253,19 @@ def registrar_causa(datos, usuario, rol, origen="portal"):
 def actualizar_causa(causa_id, cambios, usuario, rol):
     c = db.q1("SELECT * FROM causas WHERE id=%s", (causa_id,))
     m = db.q1("SELECT * FROM mapeo_ids WHERE causa_id=%s", (causa_id,))
-    permitidos = {"estado_procesal", "proxima_actuacion", "responsable", "oficio_pendiente"}
+    permitidos = {"estado_procesal", "fecha_vencimiento", "tipo_evento", "responsable", "estado_oficio"}
     cambios = {k: v for k, v in cambios.items() if k in permitidos}
     if cambios.get("estado_procesal") and cambios["estado_procesal"] not in ESTADOS:
         return ["Estado procesal no válido."]
-    if cambios.get("proxima_actuacion") and str(cambios["proxima_actuacion"]) < str(c["fecha_admision"]):
-        return ["La próxima actuación no puede ser anterior a la admisión."]
-    if not cambios.get("proxima_actuacion"):
-        cambios["proxima_actuacion"] = None
+    if cambios.get("estado_oficio") and cambios["estado_oficio"] not in ESTADOS_OFICIO:
+        return ["Estado de oficio no válido."]
+    if cambios.get("fecha_vencimiento") and str(cambios["fecha_vencimiento"]) < str(c["fecha_ingreso"]):
+        return ["La fecha de vencimiento no puede ser anterior al ingreso."]
+    if not cambios.get("fecha_vencimiento"):
+        cambios["fecha_vencimiento"] = None
+        cambios["tipo_evento"] = None
+    elif cambios.get("tipo_evento") not in TIPOS_EVENTO:
+        return ["Indique el tipo de evento de la fecha de vencimiento."]
     sets = ", ".join(f"{k}=%s" for k in cambios)
     c2 = db.q1(f"UPDATE causas SET {sets}, actualizado_en=now() WHERE id=%s RETURNING *", (*cambios.values(), causa_id))
     try:
@@ -280,9 +313,10 @@ def sincronizar(usuario="sincronizador", rol=None):
             continue
         nuevos = {
             "estado_procesal": _sel(cel.get("Estado procesal")) or c["estado_procesal"],
-            "proxima_actuacion": _fecha_celda(cel.get("Próxima actuación")),
+            "fecha_vencimiento": _fecha_celda(cel.get("Fecha de vencimiento")),
+            "tipo_evento": _sel(cel.get("Tipo de evento")),
             "responsable": _sel(cel.get("Responsable")),
-            "oficio_pendiente": bool(cel.get("Oficio pendiente")),
+            "estado_oficio": _sel(cel.get("Estado de oficio")) or "Sin oficios",
         }
         difs = {kk: v for kk, v in nuevos.items() if str(v or "") != str(c[kk] or "")}
         if difs:
@@ -316,13 +350,10 @@ def incorporar_desde_appflowy(exp, usuario, rol):
     cel = filas[exp][0]["cells"]
     datos = {"numero_expediente": exp, "demandante": cel.get("Demandante") or "", "demandado": cel.get("Demandado") or "",
              "materia": _sel(cel.get("Materia")) or "", "procedimiento": _sel(cel.get("Procedimiento")) or "",
-             "estado_procesal": _sel(cel.get("Estado procesal")) or "Admisión",
-             "fecha_admision": _fecha_celda(cel.get("Fecha de admisión")) or "",
-             "proxima_actuacion": _fecha_celda(cel.get("Próxima actuación")), "responsable": _sel(cel.get("Responsable")),
-             "cuantia_usd": str(cel.get("Cuantía (USD)") or "").replace("USD", "").replace("$", "").replace(",", "").strip(),
-             "oficio_pendiente": bool(cel.get("Oficio pendiente"))}
-    if datos["cuantia_usd"]:
-        datos["cuantia_usd"] = datos["cuantia_usd"].replace(".", ",")
+             "estado_procesal": _sel(cel.get("Estado procesal")) or "Ingreso de libelo",
+             "fecha_ingreso": _fecha_celda(cel.get("Fecha de ingreso")) or "",
+             "fecha_vencimiento": _fecha_celda(cel.get("Fecha de vencimiento")), "tipo_evento": _sel(cel.get("Tipo de evento")),
+             "responsable": _sel(cel.get("Responsable")), "estado_oficio": _sel(cel.get("Estado de oficio")) or "Sin oficios"}
     return registrar_causa(datos, usuario, rol, origen="appflowy")
 
 
@@ -364,15 +395,23 @@ def generar_borrador(causa_id, modelo, usuario, rol):
         return None, ["Modelo no encontrado en el repositorio."]
     ws = k["af_workspace_id"]
     sufijo = f" · {c['numero_expediente']} · {datetime.now().strftime('%H%M%S')}"
+    nombre = f"Borrador · {modelo} · {c['numero_expediente']}"
     try:
-        af.duplicar(ws, origen, sufijo)
-        nodo = af.carpeta(ws, root=k["af_repositorio_id"], depth=2)
-        nuevo = next((n for n in nodo.get("children", []) if n["name"].endswith(sufijo)), None)
-        if not nuevo:
-            raise AppFlowyError("AppFlowy no devolvió la copia del modelo")
-        nombre = f"Borrador · {modelo} · {c['numero_expediente']}"
-        af.renombrar(ws, nuevo["view_id"], nombre)
-        af.mover(ws, nuevo["view_id"], k["af_borradores_id"])
+        nuevo = None
+        if os.environ.get("BORRADOR_MODO", "duplicar") == "duplicar":
+            try:
+                af.duplicar(ws, origen, sufijo)
+                nodo = af.carpeta(ws, root=k["af_repositorio_id"], depth=2)
+                nuevo = next((n for n in nodo.get("children", []) if n["name"].endswith(sufijo)), None)
+            except AppFlowyError:
+                nuevo = None
+        if nuevo:
+            af.renombrar(ws, nuevo["view_id"], nombre)
+            af.mover(ws, nuevo["view_id"], k["af_borradores_id"])
+        else:
+            # Si el servicio de duplicado de AppFlowy no responde, el portal crea la copia con el contenido del
+            # modelo base. En ambos casos el modelo original del repositorio no se modifica (RF-AF-09).
+            nuevo = {"view_id": af.crear_pagina(ws, k["af_borradores_id"], 0, nombre, MODELOS[modelo])["view_id"]}
         af.agregar_bloques(ws, nuevo["view_id"], [
             {"type": "callout", "data": {"delta": [{"insert": f"Datos de la causa (desde el Portal Lucern): expediente {c['numero_expediente']} · "
                                                               f"actora {c['demandante']} · demandada {c['demandado']} · "
@@ -396,7 +435,7 @@ def asignar_tarea(causa_id, titulo, responsable, directrices, fecha_limite, usua
     ws, dbt = k["af_workspace_id"], k["af_tareas_db"]
     prim = _campo_primario(ws, dbt)
     celdas = {prim: titulo.strip(), "Expediente": c["numero_expediente"], "Responsable": responsable,
-              "Directrices del juez": directrices or "", "Estado de la tarea": "Por hacer"}
+              "Directrices del juez": directrices or "", "Estado de la tarea": ESTADOS_TAREA[0]}
     if fecha_limite:
         celdas["Fecha límite"] = str(fecha_limite)
     estado_col = next((f["name"] for f in af.campos(ws, dbt) if f["field_type_id"] == 3 and f["name"] not in
@@ -428,8 +467,8 @@ def _opcion_inicial_tablero(ws, dbt, col):
 def cerrar_causa(causa_id, criterio, usuario, rol):
     k = cfg()
     c = db.q1("SELECT * FROM causas WHERE id=%s", (causa_id,))
-    errores = actualizar_causa(causa_id, {"estado_procesal": "Sentencia publicada", "proxima_actuacion": None,
-                                          "responsable": "Secretaría", "oficio_pendiente": c["oficio_pendiente"]}, usuario, rol)
+    errores = actualizar_causa(causa_id, {"estado_procesal": "Cierre", "fecha_vencimiento": None,
+                                          "responsable": "Secretaría", "estado_oficio": c["estado_oficio"]}, usuario, rol)
     if errores:
         return errores
     if criterio.strip():
@@ -437,11 +476,11 @@ def cerrar_causa(causa_id, criterio, usuario, rol):
         prim = _campo_primario(ws, dbc)
         af.upsert_fila(ws, dbc, f"criterio|{c['numero_expediente']}",
                        {prim: criterio.strip()[:180], "Materia": c["materia"], "Procedimiento": c["procedimiento"],
-                        "Fuente": "Sentencia del despacho", "Expediente de origen": c["numero_expediente"],
+                        "Tipo": "Criterio reiterado", "Fuente": "Sentencia del despacho", "Expediente de origen": c["numero_expediente"],
                         "Fecha": str(date.today())}, documento=criterio.strip())
         db.bitacora("Criterio jurídico resguardado", "AppFlowy (criterios)", usuario, rol, c["numero_expediente"],
                     {"criterio": criterio.strip()[:300]})
-    db.bitacora("Causa cerrada: sentencia publicada", "Portal → AppFlowy", usuario, rol, c["numero_expediente"])
+    db.bitacora("Causa cerrada: sentencia publicada y estado «Cierre»", "Portal → AppFlowy", usuario, rol, c["numero_expediente"])
     return []
 
 
@@ -467,6 +506,33 @@ def importar_hallazgos(causa_id, usuario, rol):
     db.bitacora("Respuestas de IA importadas para revisión del juez", "OpenContracts → Portal", usuario, rol,
                 c["numero_expediente"], {"nuevas": nuevos})
     return nuevos
+
+
+COLUMNAS_EXTRACCION = [
+    ("Demandante", "¿Quién es la parte demandante? Indique nombre completo e identificación."),
+    ("Demandado", "¿Quién es la parte demandada? Indique nombre completo e identificación."),
+    ("Fecha de la demanda", "¿En qué fecha se presentó o se fechó el libelo de demanda? Responda en formato DD/MM/AAAA."),
+    ("Pretensión principal", "¿Cuál es la pretensión principal del demandante y su monto, si lo hay?"),
+]
+
+
+def preparar_extraccion(causa_id, usuario, rol, iniciar=False):
+    """Prepara en OpenContracts la extracción 'Datos clave de expedientes' sobre los escritos de la causa
+    (RF-OC de extracción). Ejecutarla requiere la clave de Gemini configurada."""
+    c = db.q1("SELECT c.*, m.oc_corpus_id, m.oc_extract_id FROM causas c JOIN mapeo_ids m ON m.causa_id=c.id WHERE c.id=%s",
+              (causa_id,))
+    if not c or not c["oc_corpus_id"]:
+        return None, ["La causa no tiene expediente digital en OpenContracts."]
+    if c["oc_extract_id"]:
+        return c["oc_extract_id"], []
+    docs = [e["node"]["id"] for e in oc.corpus(c["oc_corpus_id"])["documents"]["edges"]
+            if not e["node"]["title"].upper().endswith(".CAML")]  # se omite el Readme que crea OpenContracts
+    ex_id = oc.crear_extraccion(c["oc_corpus_id"], f"Datos clave de expedientes — {c['numero_expediente']}",
+                                COLUMNAS_EXTRACCION, docs, iniciar=iniciar)
+    db.q("UPDATE mapeo_ids SET oc_extract_id=%s WHERE causa_id=%s", (ex_id, causa_id))
+    db.bitacora("Extracción de datos clave preparada", "Portal → OpenContracts", usuario, rol,
+                c["numero_expediente"], {"extract": ex_id, "documentos": len(docs), "iniciada": iniciar})
+    return ex_id, []
 
 
 def registrar_hallazgo_manual(causa_id, texto, fuente, usuario, rol):

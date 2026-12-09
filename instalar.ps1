@@ -43,7 +43,7 @@ if ($LASTEXITCODE -ne 0) { Write-Host "Fallo la creacion de contenedores." -Fore
 $marca = "respaldo\.restaurado"
 if (-not (Test-Path $marca)) {
   Write-Host "4/5 Restaurando datos de demostracion..."
-  foreach ($v in "minio_data","oc_media","oc_postgres_data","portal_db_data","postgres_data") {
+  foreach ($v in "minio_data","oc_media","oc_postgres_data","portal_db_data","postgres_data","redis_data") {
     docker run --rm -v "lucern_${v}:/v" -v "${PSScriptRoot}\respaldo:/b" alpine sh -c "rm -rf /v/* /v/..?* /v/.[!.]* 2>/dev/null; tar xzf /b/$v.tgz -C /v"
   }
   New-Item -ItemType File $marca | Out-Null

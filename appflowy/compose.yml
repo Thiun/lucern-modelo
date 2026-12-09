@@ -44,6 +44,9 @@ services:
   redis:
     restart: on-failure
     image: redis@sha256:0bcd6f821eb9c2f05eb90b2442f3dde12785a76d006f57b1c524a2ced486ff96
+    # AppFlowy guarda en Redis los cambios recientes antes de pasarlos a PostgreSQL: se persiste para no perderlos
+    volumes:
+      - redis_data:/data
   gotrue:
     restart: on-failure
     depends_on:
@@ -221,4 +224,5 @@ services:
 volumes:
   postgres_data:
   minio_data:
+  redis_data:
   keyword_index_data:

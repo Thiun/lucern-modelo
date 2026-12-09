@@ -32,12 +32,13 @@ CREATE TABLE IF NOT EXISTS causas (
     demandado         TEXT NOT NULL CHECK (length(trim(demandado)) > 2),
     materia           TEXT NOT NULL,
     procedimiento     TEXT NOT NULL,
-    estado_procesal   TEXT NOT NULL DEFAULT 'Admisión',
-    fecha_admision    DATE NOT NULL,
-    proxima_actuacion DATE,
+    estado_procesal   TEXT NOT NULL DEFAULT 'Ingreso de libelo',
+    fecha_ingreso     DATE NOT NULL,
+    fecha_vencimiento DATE,
+    tipo_evento       TEXT,
     responsable       TEXT,
-    cuantia_usd       NUMERIC(14,2) CHECK (cuantia_usd IS NULL OR cuantia_usd >= 0),
-    oficio_pendiente  BOOLEAN NOT NULL DEFAULT FALSE,
+    estado_oficio     TEXT NOT NULL DEFAULT 'Sin oficios',
+    CHECK (fecha_vencimiento IS NULL OR tipo_evento IS NOT NULL),
     origen            TEXT NOT NULL DEFAULT 'portal',
     creado_por        TEXT,
     creado_en         TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -52,6 +53,7 @@ CREATE TABLE IF NOT EXISTS mapeo_ids (
     oc_corpus_id     TEXT UNIQUE,
     oc_corpus_slug   TEXT,
     oc_creator_slug  TEXT,
+    oc_extract_id    TEXT,
     estado_sync      TEXT NOT NULL DEFAULT 'pendiente',
     sincronizado_en  TIMESTAMPTZ
 );
@@ -122,6 +124,7 @@ CREATE TABLE IF NOT EXISTS configuracion (
     clave TEXT PRIMARY KEY,
     valor JSONB NOT NULL
 );
+ALTER TABLE mapeo_ids ADD COLUMN IF NOT EXISTS oc_extract_id TEXT;
 """
 
 USUARIOS_INICIALES = [

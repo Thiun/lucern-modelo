@@ -4,7 +4,7 @@ Lucern integra dos aplicaciones de código abierto por medio de una página prop
 
 | Componente | Papel en la solución | Dirección |
 |---|---|---|
-| **Portal Único Lucern** (FastAPI + PostgreSQL) | Aplicación específica: inicio de sesión único, validaciones, base de datos puente con mapeo de IDs, bitácora y sincronización | http://localhost:4000 |
+| **Portal Único Lucern** (FastAPI + PostgreSQL) | Componente de integración desarrollado por Prisma: inicio de sesión único, validaciones, base de datos puente con mapeo de IDs, bitácora y sincronización | http://localhost:4000 |
 | **AppFlowy Cloud 0.22** (autoalojado) | Aplicación general: causas con 4 vistas, tablero Kanban, repositorio de modelos, borradores y criterios | http://localhost:8080 |
 | **OpenContracts 3.1.1** (autoalojado) | Aplicación especializada: expediente digital por causa, etiquetas por tipo de escrito, indexación con Docling y chat de IA con fuentes | http://localhost:3000 (API en :8000) |
 
@@ -19,12 +19,7 @@ Todo se levanta con **un solo `docker compose`** (19 contenedores).
 
 ## 2. Instalación (una sola vez)
 
-1. Descargue el proyecto en una carpeta corta, por ejemplo `C:\lucern-modelo`:
-   ```
-   git clone https://github.com/Thiun/lucern-modelo.git C:\lucern-modelo
-   cd C:\lucern-modelo
-   ```
-   (O use **Code > Download ZIP** en GitHub y descomprímalo en esa carpeta.)
+1. Descomprima esta carpeta, por ejemplo en `C:\lucern-modelo`.
 2. Abra Docker Desktop y espere a que diga *Engine running*.
 3. Haga clic derecho en `instalar.ps1` y elija **Ejecutar con PowerShell**. Si Windows lo bloquea, abra PowerShell en la carpeta y escriba:
    ```
@@ -35,7 +30,6 @@ Todo se levanta con **un solo `docker compose`** (19 contenedores).
    - construye y descarga las imágenes (la primera vez tarda entre 20 y 40 minutos);
    - restaura los datos de demostración;
    - abre el portal.
-5. Al terminar, espere 2 o 3 minutos antes de abrir AppFlowy u OpenContracts desde el portal: tardan en arrancar.
 
 En Linux o macOS, ejecute `./instalar.sh`.
 
@@ -76,29 +70,33 @@ Luego, en el portal, use el botón **Traer respuestas de OpenContracts** dentro 
 
 ## 6. Datos de demostración (casos ficticios)
 
-- **6 causas** del Juzgado Tercero Civil, entre ellas **AP11-V-2026-000842** (*Inversiones Sol del Ávila, C.A. contra Constructora y Servicios El Samán, C.A.*, cobro de USD 17.000).
+- **6 causas** del Juzgado Tercero Civil, entre ellas **AP11-V-2026-000842** (*Inversiones Sol del Ávila, C.A. contra Constructora y Servicios El Samán, C.A.*, materia mercantil, cobro de USD 17.000).
 - En OpenContracts, el expediente de la 000842 tiene **5 escritos**, ya etiquetados e indexados: libelo, auto de admisión, contestación, pruebas y borrador de sentencia.
 - El borrador de sentencia tiene **3 errores sembrados** para que la IA o el juez los detecten:
   1. La dispositiva dice «Constructora **El Losada**» en lugar de «El Samán».
   2. Condena a pagar **USD 19.500** cuando el saldo es USD 17.000 (25.000 − 8.000).
   3. La narrativa llama «pago parcial» a los USD 8.000 que la motiva califica de «anticipo contractual».
-- Corpus **Jurisprudencia y normativas**, con extractos del Código Civil y del CPC.
+- Corpus **Jurisprudencia y normativas**, con extractos del Código Civil y del CPC y una sentencia de referencia de la Sala de Casación Civil sobre congruencia del fallo y carga de la prueba (ficticia y marcada como tal, porque no se pudo descargar una sentencia del TSJ al preparar el modelo; puede sustituirse por la sentencia real usada en el SRS con **Cargar normativa** en el portal).
+- En la causa 000842 queda preparada la extracción **Datos clave de expedientes** (Demandante, Demandado, Fecha de la demanda y Pretensión principal) sobre sus 5 escritos, como pide el SRS (RF-OC-10). El juez la abre con **Ver extracción de datos clave** en la ficha de la causa (o la prepara en otra causa con **Preparar extracción de datos clave**). Para llenarla hace falta la clave de Gemini en `.env`: en OpenContracts pulse **Start Extract**.
 - En AppFlowy:
-  - **Causas**: vistas *Listado general*, *Calendario judicial*, *Consulta parametrizada* y *Oficios pendientes*;
-  - **Tablero de tareas**: vista Kanban con 2 tareas;
+  - **Causas**: las 10 propiedades evaluadas en el SRS (N.º de expediente, Demandante, Demandado, Materia, Fecha de ingreso, Estado procesal, Fecha de vencimiento, Tipo de evento, Responsable y Estado de oficio) más Procedimiento y el enlace al expediente digital de OpenContracts; vistas *Listado general*, *Calendario judicial*, *Consulta parametrizada* y *Oficios pendientes*;
+  - **Estados procesales** (RF-AF-02): Ingreso de libelo, Admisión, Citación, Evacuación de pruebas, Sentencia y Cierre;
+  - **Tablero de tareas**: vista *Lista de tareas* y vista Kanban con 3 tareas y columnas Pendiente, En redacción, En revisión, Con correcciones y Finalizada (RF-AF-08); responsables Juez, Secretaría, Asistente y Pasante;
   - **Repositorio del tribunal**: 3 modelos;
-  - **Borradores por causa**: 2 borradores generados.
+  - **Borradores por causa**: 2 borradores generados;
+  - **Criterios jurídicos y notas**: clasificados por materia, procedimiento y tipo (criterio reiterado o nota colaborativa).
+- La configuración visual de AppFlowy (calendario por *Fecha de vencimiento*, filtros de *Consulta parametrizada* y *Oficios pendientes*, Kanban agrupado por *Estado de la tarea* y fechas DD/MM/AAAA) viene dentro del respaldo; AppFlowy no ofrece API para ajustarla.
 
 Todos los nombres y números son ficticios.
 
 ## 7. Recorrido sugerido para la demo en vivo
 
 1. Entre al portal como `secretaria` y registre una causa con un número repetido (`AP11-V-2026-000842`). La validación la rechaza. Registre luego una nueva, por ejemplo `AP11-V-2026-000905`. Se crea a la vez la fila en AppFlowy y el corpus en OpenContracts, y queda el mapeo de IDs.
-2. Pulse **AppFlowy ↗** y muestre la causa nueva en las 4 vistas. Cambie su *Estado procesal* en AppFlowy y luego pulse **Sincronizar** en la página de Inicio del portal: el cambio aparece en la tabla maestra y en la bitácora.
+2. Pulse **AppFlowy ↗** y muestre la causa nueva en las 4 vistas (en el calendario aparece en su fecha de vencimiento, con su tipo de evento). Cambie su *Estado procesal* en AppFlowy y luego pulse **Sincronizar** en la página de Inicio del portal: el cambio aparece en la tabla maestra y en la bitácora.
 3. En la causa 000842, suba un escrito y muestre en **OpenContracts ↗** el documento etiquetado.
 4. Genere un borrador desde un modelo y asigne una tarea. Muéstrelos en AppFlowy (*Borradores por causa* y el Kanban).
 5. Si hay clave de Gemini, haga la pregunta del punto 5. Si no, registre el hallazgo a mano. Entre como `juez` y apruébelo.
-6. Como `juez`, use **Publicar sentencia y cerrar**: la causa pasa a *Sentencia publicada* y el criterio queda en *Criterios jurídicos y notas*.
+6. Como `juez`, use **Publicar sentencia y cerrar**: la causa pasa a *Cierre* y el criterio queda en *Criterios jurídicos y notas* como criterio reiterado.
 7. Muestre la **Bitácora** y la página **Integración**, con la tabla de mapeo de IDs.
 
 ## 8. Si algo falla
@@ -125,7 +123,7 @@ respaldo/               copia de los volúmenes con los datos de demostración
 
 ### Base de datos puente (portal)
 
-Tablas: `causas` (tabla maestra, número de expediente único con formato validado), `mapeo_ids` (expediente ↔ fila de AppFlowy ↔ corpus de OpenContracts), `documentos`, `borradores`, `tareas`, `hallazgos`, `bitacora` y `usuarios`.
+Tablas: `causas` (tabla maestra, número de expediente único con formato validado; una fecha de vencimiento exige su tipo de evento), `mapeo_ids` (expediente ↔ fila de AppFlowy ↔ corpus de OpenContracts), `documentos`, `borradores`, `tareas`, `hallazgos`, `bitacora` y `usuarios`.
 
 Para consultarla:
 

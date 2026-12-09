@@ -4,13 +4,16 @@ from datetime import date, timedelta
 
 PATRON_EXPEDIENTE = re.compile(r"^[A-Z]{2}\d{2}-[A-Z]-\d{4}-\d{6}$")
 
-MATERIAS = ["Cobro de dólares", "Cobro de bolívares", "Resolución de contrato", "Cumplimiento de contrato",
-            "Daños y perjuicios", "Partición", "Desalojo"]
+# Valores tomados de la configuración evaluada en el SRS (Apéndice, Fig. A33 a A50).
+MATERIAS = ["Civil", "Mercantil"]
 PROCEDIMIENTOS = ["Ordinario", "Oral", "Intimación", "Breve"]
-ESTADOS = ["Admisión", "Citación", "Contestación", "Pruebas", "Informes", "Sentencia", "Sentencia publicada", "Ejecución"]
-RESPONSABLES = ["Juez", "Secretaría", "Asistente 1", "Asistente 2"]
+ESTADOS = ["Ingreso de libelo", "Admisión", "Citación", "Evacuación de pruebas", "Sentencia", "Cierre"]  # RF-AF-02
+TIPOS_EVENTO = ["Vencimiento de lapso", "Audiencia", "Día de despacho", "Compromiso del juez"]  # RF-AF-03
+ESTADOS_OFICIO = ["Pendiente de respuesta", "Respondido", "Sin oficios"]  # RF-AF-05
+RESPONSABLES = ["Juez", "Secretaría", "Asistente", "Pasante"]  # RF-AF-06 y ACT-03
 TIPOS_ESCRITO = ["Libelo", "Auto", "Contestación", "Pruebas", "Sentencia"]
-ESTADOS_TAREA = ["Por hacer", "En curso", "En revisión del juez", "Aprobada"]
+ESTADOS_TAREA = ["Pendiente", "En redacción", "En revisión", "Con correcciones", "Finalizada"]  # RF-AF-08
+TIPOS_CRITERIO = ["Criterio reiterado", "Nota colaborativa"]  # RF-AF-10
 
 
 def normalizar_expediente(valor: str) -> str:
@@ -33,7 +36,7 @@ def validar_causa(datos: dict, existe_en_puente, existe_en_appflowy) -> list[str
             errores.append(f"El expediente {exp} ya fue cargado directamente en AppFlowy. Use «Sincronizar» para incorporarlo y evitar el duplicado.")
 
     for campo, nombre in [("demandante", "Demandante"), ("demandado", "Demandado"), ("materia", "Materia"),
-                          ("procedimiento", "Procedimiento"), ("fecha_admision", "Fecha de admisión")]:
+                          ("procedimiento", "Procedimiento"), ("fecha_ingreso", "Fecha de ingreso")]:
         if not str(datos.get(campo) or "").strip():
             errores.append(f"El campo «{nombre}» es obligatorio.")
 
@@ -46,28 +49,26 @@ def validar_causa(datos: dict, existe_en_puente, existe_en_appflowy) -> list[str
     if datos.get("procedimiento") and datos["procedimiento"] not in PROCEDIMIENTOS:
         errores.append("El procedimiento no está en la lista del tribunal.")
 
-    fa = _fecha(datos.get("fecha_admision"))
-    if datos.get("fecha_admision") and not fa:
-        errores.append("La fecha de admisión no es válida.")
+    fa = _fecha(datos.get("fecha_ingreso"))
+    if datos.get("fecha_ingreso") and not fa:
+        errores.append("La fecha de ingreso no es válida.")
     if fa:
         if fa > date.today():
-            errores.append("La fecha de admisión no puede ser posterior a hoy.")
+            errores.append("La fecha de ingreso no puede ser posterior a hoy.")
         if PATRON_EXPEDIENTE.match(exp) and int(exp.split("-")[2]) != fa.year:
-            errores.append(f"El año del expediente ({exp.split('-')[2]}) no coincide con el año de admisión ({fa.year}).")
-    pa = _fecha(datos.get("proxima_actuacion"))
-    if fa and pa and pa < fa:
-        errores.append("La próxima actuación no puede ser anterior a la admisión.")
-
-    cuantia = str(datos.get("cuantia_usd") or "").replace(".", "").replace(",", ".").strip()
-    if cuantia:
-        try:
-            if float(cuantia) < 0:
-                errores.append("La cuantía no puede ser negativa.")
-            datos["cuantia_usd"] = float(cuantia)
-        except ValueError:
-            errores.append("La cuantía debe ser un número (ejemplo: 25.000,00).")
-    else:
-        datos["cuantia_usd"] = None
+            errores.append(f"El año del expediente ({exp.split('-')[2]}) no coincide con el año de ingreso ({fa.year}).")
+    fv = _fecha(datos.get("fecha_vencimiento"))
+    if fa and fv and fv < fa:
+        errores.append("La fecha de vencimiento no puede ser anterior al ingreso.")
+    if fv and datos.get("tipo_evento") not in TIPOS_EVENTO:
+        errores.append("Indique el tipo de evento de la fecha (vencimiento de lapso, audiencia, día de despacho o compromiso del juez).")
+    if not fv:
+        datos["tipo_evento"] = None
+    if datos.get("estado_oficio") and datos["estado_oficio"] not in ESTADOS_OFICIO:
+        errores.append("El estado del oficio no es válido.")
+    datos["estado_oficio"] = datos.get("estado_oficio") or "Sin oficios"
+    if datos.get("estado_procesal") and datos["estado_procesal"] not in ESTADOS:
+        errores.append("El estado procesal no es válido.")
     return errores
 
 
@@ -81,8 +82,9 @@ def _fecha(v):
 
 
 def dias_de_despacho(hasta: date | None, desde: date | None = None) -> int | None:
-    """Días hábiles (lunes a viernes) entre hoy y la fecha. Aproximación: no descuenta
-    los días feriados ni los días sin despacho del calendario judicial."""
+    """Días hábiles estimados (lunes a viernes) entre hoy y la fecha. Es una estimación: no descuenta
+    los feriados ni los días sin despacho del calendario judicial, que se registran en el calendario
+    de AppFlowy con el tipo de evento «Día de despacho»."""
     if not hasta:
         return None
     d = desde or date.today()
