@@ -111,6 +111,9 @@ services:
   # Lector de PDF oficial de OpenContracts (Docling, imagen de ~14 GB con modelos incluidos).
   docling-parser:
     image: jscrudato/docsling-local@sha256:c35131594c257611131f9bcfd0af4b3adcf6064c96620ee67f42c3396acfd46b
+    # La imagen trae los modelos de OCR en docling_models/EasyOcr, pero el lector los busca en
+    # docling_models/ y, al no hallarlos, intenta bajarlos de internet (falla sin red o tras un proxy).
+    command: ["sh", "-c", "ln -sf /app/docling_models/EasyOcr/*.pth /app/docling_models/ && exec python3 -m uvicorn app.main:app --host 0.0.0.0 --port 8000"]
     restart: unless-stopped
 
 volumes:
