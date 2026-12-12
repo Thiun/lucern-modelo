@@ -1,22 +1,89 @@
 {% extends "base.html" %}{% block titulo %}Integración{% endblock %}
 {% block contenido %}
-<h1>Integración y mapeo de identificadores</h1>
+<div class="page-head">
+  <div>
+    <h1>Integración y mapeo de identificadores</h1>
+    <p class="subtitulo">Orquestación entre AppFlowy Cloud, OpenContracts y la base de datos puente de Lucern.</p>
+  </div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+    <a class="btn sec" href="/sso/appflowy" target="_blank" title="Abrir AppFlowy con inicio de sesión único">
+      Abrir AppFlowy
+      <svg class="ico-svg sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg>
+    </a>
+    <a class="btn lu" href="/sso/opencontracts" target="_blank" title="Abrir OpenContracts con inicio de sesión único">
+      Abrir OpenContracts
+      <svg class="ico-svg sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg>
+    </a>
+    <form method="post" action="/sincronizar">
+      <button class="btn" type="submit">
+        <svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+        Sincronizar ahora
+      </button>
+    </form>
+  </div>
+</div>
+
 <div class="rejilla r2">
-<div class="tarjeta"><h2>Arquitectura</h2>
-<p>El Portal Único (FastAPI + PostgreSQL puente) orquesta dos aplicaciones por API:</p>
-<ul><li><b>AppFlowy Cloud</b> (API REST, autenticación GoTrue): causas, calendario, tablero y repositorio de modelos.</li>
-<li><b>OpenContracts 3.1.1</b> (API GraphQL, JWT): expediente digital, indexación por tipo de escrito, IA con fuentes y Discussions.</li></ul>
-<p class="ayuda">Sincronización automática cada minuto y bajo demanda. Última: {{ sync.fecha if sync else 'pendiente' }}</p>
-{% if u.rol=='JUEZ' %}<form method="post" action="/admin/normativa" enctype="multipart/form-data" class="linea" style="margin:10px 0">
-<div style="flex:1"><label>Normativa o jurisprudencia de consulta (PDF)</label><input name="titulo" placeholder="Código Civil (extracto)" required></div>
-<div><input type="file" name="archivo" accept="application/pdf" required></div><button class="btn sec">Cargar en OpenContracts</button></form>
-<form method="post" action="/admin/aprovisionar"><button class="btn sec">Verificar estructura de trabajo en ambas aplicaciones</button></form>{% endif %}
+  <div class="tarjeta">
+    <h2>Arquitectura integrada</h2>
+    <p style="margin-top:0">El Portal Único (FastAPI + PostgreSQL puente) orquesta dos aplicaciones por API:</p>
+    <ul style="padding-left:18px;margin:0 0 14px">
+      <li style="margin-bottom:6px"><strong>AppFlowy Cloud</strong> (API REST, autenticación GoTrue): causas, calendario, tablero Kanban y repositorio de modelos.</li>
+      <li><strong>OpenContracts 3.1.1</strong> (API GraphQL, JWT): expediente digital, indexación por tipo de escrito, IA con fuentes y Discussions.</li>
+    </ul>
+    <p class="ayuda">Sincronización automática cada 60 s y bajo demanda. Última: <span class="mono">{{ sync.fecha if sync else 'pendiente' }}</span></p>
+
+    {% if u.rol=='JUEZ' %}
+    <div style="border-top:1px solid var(--border);margin-top:16px;padding-top:16px">
+      <h3>Herramientas del juez</h3>
+      <form method="post" action="/admin/normativa" enctype="multipart/form-data" class="linea" style="margin-bottom:12px" novalidate data-validar-es>
+        <div class="campo" style="flex:1;min-width:180px;margin-bottom:0">
+          <label>Normativa o jurisprudencia (PDF) <span class="tag-ob">Obligatorio</span></label>
+          <input name="titulo" placeholder="Código Civil (extracto)" required data-msg-req="Escriba el título de la normativa.">
+        </div>
+        <div class="campo" style="margin-bottom:0">
+          <label>Archivo <span class="tag-ob">Obligatorio</span></label>
+          <input type="file" name="archivo" accept="application/pdf" required data-msg-req="Seleccione un archivo PDF.">
+        </div>
+        <button class="btn sec" type="submit">Cargar en OpenContracts</button>
+      </form>
+      <form method="post" action="/admin/aprovisionar">
+        <button class="btn sec pq" type="submit">Verificar estructura de trabajo en ambas aplicaciones</button>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="tarjeta">
+    <h2>Identificadores de configuración</h2>
+    <pre class="det" style="max-width:none">{{ k|json }}</pre>
+  </div>
 </div>
-<div class="tarjeta"><h2>Identificadores de la configuración</h2><pre class="det" style="max-width:none">{{ k|json }}</pre></div>
+
+<div class="tarjeta" style="padding:0;overflow:hidden">
+  <div class="tarjeta-head" style="padding:18px 22px 12px;margin:0">
+    <h2>Tabla de mapeo (base de datos puente)</h2>
+    <span class="ayuda">{{ mapeo|length }} expediente(s) vinculado(s)</span>
+  </div>
+  <div class="tabla-wrap">
+    <table>
+      <thead>
+        <tr><th>Expediente</th><th>ID de fila en AppFlowy</th><th>ID de corpus en OpenContracts</th><th>Estado</th><th>Sincronizado</th></tr>
+      </thead>
+      <tbody>
+      {% for m in mapeo %}
+        <tr>
+          <td><a class="exp-link" href="/causas/{{ m.causa_id }}">{{ m.numero_expediente }}</a></td>
+          <td><code>{{ m.af_row_id }}</code></td>
+          <td><code>{{ m.oc_corpus_id }}</code><br><span class="ayuda">{{ m.oc_corpus_slug }}</span></td>
+          <td><span class="etq {{ 'ok' if m.estado_sync=='sincronizada' else 'mal' }}">{{ m.estado_sync }}</span></td>
+          <td class="mono" style="font-size:0.82rem">{{ m.sincronizado_en|fechahora }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="vacio">Sin mapeos registrados.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </div>
-<div class="tarjeta"><h2>Tabla de mapeo (BD puente)</h2><table>
-<tr><th>Expediente</th><th>ID de fila en AppFlowy</th><th>ID de corpus en OpenContracts</th><th>Estado</th><th>Sincronizado</th></tr>
-{% for m in mapeo %}<tr><td><a href="/causas/{{ m.causa_id }}">{{ m.numero_expediente }}</a></td><td><code>{{ m.af_row_id }}</code></td><td><code>{{ m.oc_corpus_id }}</code><br><span class="ayuda">{{ m.oc_corpus_slug }}</span></td>
-<td><span class="etq {{ 'ok' if m.estado_sync=='sincronizada' else 'mal' }}">{{ m.estado_sync }}</span></td><td>{{ m.sincronizado_en|fechahora }}</td></tr>{% endfor %}
-</table></div>
 {% endblock %}

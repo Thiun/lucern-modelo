@@ -1,21 +1,119 @@
 {% extends "base.html" %}{% block titulo %}Causas{% endblock %}
 {% block contenido %}
-<h1>Causas del despacho</h1>
-{% if pendientes_af %}<div class="tarjeta" style="border-left:6px solid var(--amarillo)"><h2>Causas cargadas directamente en AppFlowy</h2>
-<p class="ayuda">El portal las detectó al sincronizar. Para que entren a Lucern deben pasar las validaciones (formato, unicidad y campos obligatorios).</p>
-{% for e in pendientes_af %}<form method="post" action="/causas/incorporar" style="display:inline-block;margin:4px"><input type="hidden" name="expediente" value="{{ e }}"><button class="btn am pq">Validar e incorporar {{ e }}</button></form>{% endfor %}</div>{% endif %}
-<div class="tarjeta">
-<form class="linea" method="get">
- <div><label>Estado procesal</label><select name="estado"><option value="">Todos</option>{% for e in ESTADOS %}<option {{ 'selected' if e==f_estado }}>{{ e }}</option>{% endfor %}</select></div>
- <div><label>Responsable</label><select name="responsable"><option value="">Todos</option>{% for e in RESPONSABLES %}<option {{ 'selected' if e==f_resp }}>{{ e }}</option>{% endfor %}</select></div>
- <button class="btn sec">Filtrar</button>
-</form></div>
-<div class="tarjeta"><table>
-<tr><th>Expediente</th><th>Partes</th><th>Materia</th><th>Estado procesal</th><th>Fecha de vencimiento</th><th>Responsable</th><th>Sincronización</th></tr>
-{% for c in causas %}<tr><td><a href="/causas/{{ c.id }}"><b>{{ c.numero_expediente }}</b></a></td><td>{{ c.demandante }}<br><span class="ayuda">contra {{ c.demandado }}</span></td>
-<td>{{ c.materia }}<br><span class="ayuda">{{ c.procedimiento }}</span></td><td><span class="etq">{{ c.estado_procesal }}</span>{% if c.estado_oficio=='Pendiente de respuesta' %} <span class="etq alerta">Oficio pendiente</span>{% endif %}</td>
-<td>{{ c.fecha_vencimiento|fecha }}{% if c.tipo_evento %}<br><span class="ayuda">{{ c.tipo_evento }}</span>{% endif %}</td><td>{{ c.responsable or '' }}</td>
-<td><span class="etq {{ 'ok' if c.estado_sync=='sincronizada' else 'mal' }}">{{ c.estado_sync or 'sin mapeo' }}</span></td></tr>
-{% else %}<tr><td colspan="7" class="ayuda">No hay causas con ese filtro.</td></tr>{% endfor %}
-</table></div>
+<div class="page-head">
+  <div>
+    <h1>Causas del despacho</h1>
+    <p class="subtitulo">Listado general de expedientes activos, estados procesales y próximos vencimientos del tribunal.</p>
+  </div>
+  {% if u.rol != 'EQUIPO' %}
+  <a class="btn" href="/causas/nueva">
+    <svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    Registrar causa
+  </a>
+  {% endif %}
+</div>
+
+{% if pendientes_af %}
+<div class="tarjeta" style="background:#fffdf2;border-color:var(--lu-amber-border)">
+  <h2>Causas cargadas directamente en AppFlowy</h2>
+  <p class="ayuda" style="margin-top:0">El portal las detectó al sincronizar. Para que entren a Lucern deben pasar las validaciones (formato, unicidad y campos obligatorios).</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    {% for e in pendientes_af %}
+    <form method="post" action="/causas/incorporar">
+      <input type="hidden" name="expediente" value="{{ e }}">
+      <button class="btn lu pq" type="submit">Validar e incorporar {{ e }}</button>
+    </form>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<div class="tarjeta" style="padding:16px 20px">
+  <div class="filtros-bar">
+    <div class="buscador-wrap">
+      <label for="buscador-causas">Búsqueda rápida</label>
+      <div style="position:relative">
+        <svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="buscador-causas" type="search" placeholder="Filtrar por expediente, demandante, demandado o materia…">
+      </div>
+    </div>
+
+    <form class="linea" method="get">
+      <div>
+        <label for="f-estado">Estado procesal</label>
+        <select id="f-estado" name="estado">
+          <option value="">Todos</option>
+          {% for e in ESTADOS %}<option {{ 'selected' if e==f_estado }}>{{ e }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="f-resp">Responsable</label>
+        <select id="f-resp" name="responsable">
+          <option value="">Todos</option>
+          {% for e in RESPONSABLES %}<option {{ 'selected' if e==f_resp }}>{{ e }}</option>{% endfor %}
+        </select>
+      </div>
+      <button class="btn" type="submit" style="min-height:46px;padding:10px 22px">
+        <svg class="ico-svg sm" viewBox="0 0 24 24" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+        Aplicar
+      </button>
+      {% if f_estado or f_resp %}<a class="btn sec" href="/causas" style="min-height:46px">Limpiar</a>{% endif %}
+    </form>
+  </div>
+</div>
+
+<div class="tarjeta" style="padding:0;overflow:hidden">
+  <div class="tabla-wrap">
+    <table id="tabla-causas">
+      <thead>
+        <tr>
+          <th>Expediente</th>
+          <th>Partes</th>
+          <th>Materia</th>
+          <th>Estado procesal</th>
+          <th>Vencimiento</th>
+          <th>Responsable</th>
+          <th>Sincronización</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for c in causas %}{% set d = c.fecha_vencimiento|dias %}
+        <tr class="{{ 'fila-urgente' if d is not none and d <= 3 }}" data-filtro="{{ (c.numero_expediente ~ ' ' ~ c.demandante ~ ' ' ~ c.demandado ~ ' ' ~ c.materia ~ ' ' ~ c.estado_procesal)|lower }}">
+          <td><a class="exp-link" href="/causas/{{ c.id }}">{{ c.numero_expediente }}</a></td>
+          <td><strong>{{ c.demandante }}</strong><br><span class="ayuda">contra {{ c.demandado }}</span></td>
+          <td>{{ c.materia }}<br><span class="ayuda">{{ c.procedimiento }}</span></td>
+          <td>
+            <span class="etq" data-estado="{{ c.estado_procesal }}">{{ c.estado_procesal }}</span>
+            {% if c.estado_oficio=='Pendiente de respuesta' %}<div style="margin-top:4px"><span class="etq alerta">Oficio pendiente</span></div>{% endif %}
+          </td>
+          <td>
+            <span class="mono">{{ c.fecha_vencimiento|fecha }}</span>
+            {% if d is not none and d < 0 %} <span class="vence-pronto">Vencido</span>
+            {% elif d is not none and d == 0 %} <span class="vence-pronto">Hoy</span>
+            {% elif d is not none and d == 1 %} <span class="vence-pronto">1 día</span>
+            {% elif d is not none and d <= 3 %} <span class="vence-pronto">{{ d }} días</span>{% endif %}
+            {% if c.tipo_evento %}<br><span class="ayuda">{{ c.tipo_evento }}</span>{% endif %}
+          </td>
+          <td>{{ c.responsable or '—' }}</td>
+          <td><span class="etq {{ 'ok' if c.estado_sync=='sincronizada' else 'mal' }}">{{ c.estado_sync or 'sin mapeo' }}</span></td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="vacio">No hay causas registradas con ese filtro.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const inputBuscar = document.getElementById('buscador-causas');
+if (inputBuscar) {
+  inputBuscar.addEventListener('input', () => {
+    const q = inputBuscar.value.trim().toLowerCase();
+    document.querySelectorAll('#tabla-causas tbody tr[data-filtro]').forEach(tr => {
+      tr.style.display = !q || tr.dataset.filtro.includes(q) ? '' : 'none';
+    });
+  });
+}
+</script>
 {% endblock %}

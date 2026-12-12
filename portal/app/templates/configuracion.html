@@ -1,0 +1,178 @@
+{% extends "base.html" %}{% block titulo %}Configuración{% endblock %}
+{% block contenido %}
+<div class="page-head">
+  <div>
+    <h1>Configuración de cuenta y despacho</h1>
+    <p class="subtitulo">Consulte y actualice sus datos personales, correo electrónico y contraseña de acceso.</p>
+  </div>
+</div>
+
+<div>
+  <!-- Paso 1: Datos personales -->
+  <section class="form-card">
+    <div class="form-card-head">
+      <span class="form-step-num" aria-hidden="true">1</span>
+      <div>
+        <h2>Datos personales</h2>
+        <p>Nombre completo y correo electrónico asociados a su cuenta en el tribunal.</p>
+      </div>
+    </div>
+    <div class="form-card-body" style="padding-bottom:22px">
+      <form method="post" action="/configuracion/perfil" novalidate data-validar-es>
+        <div class="rejilla r2">
+          <div class="campo">
+            <label for="pn">Primer nombre <span class="tag-ob">Obligatorio</span></label>
+            <input id="pn" name="primer_nombre" value="{{ perfil.primer_nombre or '' }}" required data-msg-req="Escriba su primer nombre.">
+          </div>
+          <div class="campo">
+            <label for="sn">Segundo nombre <span class="tag-op">Opcional (si aplica)</span></label>
+            <input id="sn" name="segundo_nombre" value="{{ perfil.segundo_nombre or '' }}" placeholder="Dejar vacío si no aplica">
+          </div>
+          <div class="campo">
+            <label for="pa">Primer apellido <span class="tag-ob">Obligatorio</span></label>
+            <input id="pa" name="primer_apellido" value="{{ perfil.primer_apellido or '' }}" required data-msg-req="Escriba su primer apellido.">
+          </div>
+          <div class="campo">
+            <label for="sa">Segundo apellido <span class="tag-op">Opcional (si aplica)</span></label>
+            <input id="sa" name="segundo_apellido" value="{{ perfil.segundo_apellido or '' }}" placeholder="Dejar vacío si no aplica">
+          </div>
+        </div>
+        <div class="campo" style="max-width:500px">
+          <label for="correo">Correo electrónico <span class="tag-ob">Obligatorio</span></label>
+          <input id="correo" type="email" name="correo" value="{{ perfil.correo or '' }}" required placeholder="ejemplo@jueza.com" data-msg-req="Ingrese un correo electrónico válido.">
+        </div>
+        <button class="btn" type="submit">Guardar datos personales</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Paso 2: Credenciales y cambio de contraseña -->
+  <section class="form-card">
+    <div class="form-card-head">
+      <span class="form-step-num" aria-hidden="true">2</span>
+      <div>
+        <h2>Usuario y contraseña</h2>
+        <p>Su nombre de usuario de acceso y actualización segura de contraseña.</p>
+      </div>
+    </div>
+    <div class="form-card-body" style="padding-bottom:22px">
+      <dl class="meta-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+        <div class="meta-item"><dt>Nombre de usuario</dt><dd class="mono" style="font-weight:700">{{ perfil.usuario }}</dd></div>
+        <div class="meta-item"><dt>Rol en el despacho</dt><dd><span class="etq ne">{{ {'JUEZ':'Juez','SECRETARIA':'Secretaría','EQUIPO':'Equipo del despacho'}[perfil.rol] }}</span></dd></div>
+        <div class="meta-item"><dt>Correo registrado</dt><dd class="mono">{{ perfil.correo or 'Sin correo' }}</dd></div>
+      </dl>
+
+      <form method="post" action="/configuracion/clave" novalidate data-validar-es>
+        <div class="rejilla r3">
+          <div class="campo">
+            <label for="c-actual">Contraseña actual <span class="tag-ob">Obligatorio</span></label>
+            <input id="c-actual" type="password" name="clave_actual" required data-msg-req="Ingrese su contraseña actual.">
+          </div>
+          <div class="campo">
+            <label for="c-nueva">Nueva contraseña <span class="tag-ob">Obligatorio</span></label>
+            <input id="c-nueva" type="password" name="clave_nueva" required placeholder="Mínimo 6 caracteres" data-msg-req="Ingrese la nueva contraseña.">
+          </div>
+          <div class="campo">
+            <label for="c-conf">Confirmar contraseña <span class="tag-ob">Obligatorio</span></label>
+            <input id="c-conf" type="password" name="clave_confirmar" required data-msg-req="Confirme la nueva contraseña.">
+          </div>
+        </div>
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+          <button class="btn" type="submit">Actualizar contraseña</button>
+          <label style="margin:0;font-weight:500;cursor:pointer;font-size:0.9rem">
+            <input type="checkbox" id="ver-claves" style="width:auto;margin-right:6px"> Mostrar contraseñas
+          </label>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  {% if u.rol == 'JUEZ' %}
+  <!-- Paso 3: Gestión de usuarios del despacho (solo Juez) -->
+  <section class="form-card">
+    <div class="form-card-head">
+      <span class="form-step-num" aria-hidden="true">3</span>
+      <div>
+        <h2>Usuarios del despacho</h2>
+        <p>Personal autorizado con acceso al Portal Único de Lucern.</p>
+      </div>
+    </div>
+    <div class="form-card-body" style="padding-bottom:24px">
+      <div class="tabla-wrap" style="margin-bottom:22px">
+        <table>
+          <thead>
+            <tr><th>Nombre completo</th><th>Usuario</th><th>Correo</th><th>Rol</th><th>Estado</th></tr>
+          </thead>
+          <tbody>
+          {% for usr in usuarios_lista %}
+            <tr>
+              <td><strong>{{ [usr.primer_nombre, usr.segundo_nombre, usr.primer_apellido, usr.segundo_apellido]|select|join(' ') or usr.nombre }}</strong></td>
+              <td class="mono">{{ usr.usuario }}</td>
+              <td class="mono" style="font-size:0.86rem">{{ usr.correo or '—' }}</td>
+              <td><span class="etq">{{ {'JUEZ':'Juez','SECRETARIA':'Secretaría','EQUIPO':'Equipo'}[usr.rol] }}</span></td>
+              <td><span class="etq {{ 'ok' if usr.activo else 'mal' }}">{{ 'Activo' if usr.activo else 'Inactivo' }}</span></td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Registrar nuevo usuario del despacho</h3>
+      <form method="post" action="/configuracion/usuarios" novalidate data-validar-es>
+        <div class="rejilla r2">
+          <div class="campo">
+            <label>Primer nombre <span class="tag-ob">Obligatorio</span></label>
+            <input name="primer_nombre" required data-msg-req="Escriba el primer nombre.">
+          </div>
+          <div class="campo">
+            <label>Segundo nombre <span class="tag-op">Opcional (si aplica)</span></label>
+            <input name="segundo_nombre" placeholder="Dejar vacío si no aplica">
+          </div>
+          <div class="campo">
+            <label>Primer apellido <span class="tag-ob">Obligatorio</span></label>
+            <input name="primer_apellido" required data-msg-req="Escriba el primer apellido.">
+          </div>
+          <div class="campo">
+            <label>Segundo apellido <span class="tag-op">Opcional (si aplica)</span></label>
+            <input name="segundo_apellido" placeholder="Dejar vacío si no aplica">
+          </div>
+          <div class="campo">
+            <label>Correo electrónico <span class="tag-ob">Obligatorio</span></label>
+            <input type="email" name="correo" required placeholder="usuario@tribunal.com" data-msg-req="Ingrese un correo válido.">
+          </div>
+          <div class="campo">
+            <label>Rol <span class="tag-ob">Obligatorio</span></label>
+            <select name="rol">
+              <option value="EQUIPO">Equipo del despacho (Asistente / Pasante)</option>
+              <option value="SECRETARIA">Secretaría</option>
+              <option value="JUEZ">Juez</option>
+            </select>
+          </div>
+          <div class="campo">
+            <label>Nombre de usuario <span class="tag-ob">Obligatorio</span></label>
+            <input class="mono" name="nuevo_usuario" required placeholder="ej. pasante1" data-msg-req="Escriba el nombre de usuario.">
+          </div>
+          <div class="campo">
+            <label>Contraseña inicial <span class="tag-ob">Obligatorio</span></label>
+            <input type="password" name="clave" required placeholder="Mínimo 6 caracteres" data-msg-req="Indique la contraseña inicial.">
+          </div>
+        </div>
+        <button class="btn" type="submit">Crear usuario</button>
+      </form>
+    </div>
+  </section>
+  {% endif %}
+</div>
+
+<script>
+const chk = document.getElementById('ver-claves');
+if (chk) {
+  chk.addEventListener('change', () => {
+    ['c-actual', 'c-nueva', 'c-conf'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.type = chk.checked ? 'text' : 'password';
+    });
+  });
+}
+</script>
+{% endblock %}

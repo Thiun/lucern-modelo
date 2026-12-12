@@ -125,13 +125,28 @@ CREATE TABLE IF NOT EXISTS configuracion (
     valor JSONB NOT NULL
 );
 ALTER TABLE mapeo_ids ADD COLUMN IF NOT EXISTS oc_extract_id TEXT;
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS primer_nombre TEXT NOT NULL DEFAULT '';
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS segundo_nombre TEXT NOT NULL DEFAULT '';
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS primer_apellido TEXT NOT NULL DEFAULT '';
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS segundo_apellido TEXT NOT NULL DEFAULT '';
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS correo TEXT NOT NULL DEFAULT '';
 """
 
 USUARIOS_INICIALES = [
-    ("juez", "Juez del Juzgado Tercero", "JUEZ", "lucern2026"),
-    ("secretaria", "Secretaria del Tribunal", "SECRETARIA", "lucern2026"),
-    ("asistente", "Asistente del Despacho", "EQUIPO", "lucern2026"),
+    ("juez", "Lúcia", "Elena", "Cardoso", "Mendoza", "luciacardoso@jueza.com", "JUEZ", "lucern2026"),
+    ("secretaria", "Carmen", "Teresa", "Salazar", "Rojas", "carmensalazar@secretaria.com", "SECRETARIA", "lucern2026"),
+    ("asistente", "Andrés", "José", "Paredes", "Vega", "andresparedes@asistente.com", "EQUIPO", "lucern2026"),
 ]
+
+
+def nombre_corto(pn, pa):
+    return " ".join(p for p in ((pn or "").strip(), (pa or "").strip()) if p)
+
+
+def nombre_completo(u):
+    partes = [u.get("primer_nombre"), u.get("segundo_nombre"), u.get("primer_apellido"), u.get("segundo_apellido")]
+    res = " ".join(p.strip() for p in partes if p and p.strip())
+    return res or u.get("nombre") or u.get("usuario") or ""
 
 
 def conectar():
@@ -143,12 +158,19 @@ def inicializar():
         try:
             with conectar() as c:
                 c.execute(ESQUEMA)
-                for usuario, nombre, rol, clave in USUARIOS_INICIALES:
+                for usuario, pn, sn, pa, sa, correo, rol, clave in USUARIOS_INICIALES:
+                    nom = nombre_corto(pn, pa)
                     h = bcrypt.hashpw(clave.encode(), bcrypt.gensalt()).decode()
                     c.execute(
-                        "INSERT INTO usuarios (usuario, nombre, rol, password_hash) VALUES (%s,%s,%s,%s) "
-                        "ON CONFLICT (usuario) DO NOTHING",
-                        (usuario, nombre, rol, h),
+                        "INSERT INTO usuarios (usuario, nombre, primer_nombre, segundo_nombre, primer_apellido, segundo_apellido, correo, rol, password_hash) "
+                        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (usuario) DO NOTHING",
+                        (usuario, nom, pn, sn, pa, sa, correo, rol, h),
+                    )
+                    # Migrar usuarios preexistentes del respaldo que aún no tenían nombres separados ni correo
+                    c.execute(
+                        "UPDATE usuarios SET nombre=%s, primer_nombre=%s, segundo_nombre=%s, primer_apellido=%s, segundo_apellido=%s, correo=%s "
+                        "WHERE usuario=%s AND (primer_nombre='' OR correo='')",
+                        (nom, pn, sn, pa, sa, correo, usuario),
                     )
             return
         except psycopg.OperationalError:
@@ -190,4 +212,50 @@ def verificar_usuario(usuario, clave):
     fila = q1("SELECT * FROM usuarios WHERE usuario=%s AND activo", (usuario.strip().lower(),))
     if fila and bcrypt.checkpw(clave.encode(), fila["password_hash"].encode()):
         return fila
+    return None
+
+
+def obtener_usuario(usuario):
+    return q1("SELECT id, usuario, nombre, primer_nombre, segundo_nombre, primer_apellido, segundo_apellido, correo, rol, activo FROM usuarios WHERE usuario=%s", (usuario,))
+
+
+def listar_usuarios():
+    return q("SELECT id, usuario, nombre, primer_nombre, segundo_nombre, primer_apellido, segundo_apellido, correo, rol, activo FROM usuarios ORDER BY id")
+
+
+def actualizar_perfil(usuario, pn, sn, pa, sa, correo):
+    nom = nombre_corto(pn, pa)
+    q(
+        "UPDATE usuarios SET nombre=%s, primer_nombre=%s, segundo_nombre=%s, primer_apellido=%s, segundo_apellido=%s, correo=%s WHERE usuario=%s",
+        (nom, pn.strip(), (sn or "").strip(), pa.strip(), (sa or "").strip(), correo.strip().lower(), usuario),
+    )
+    return obtener_usuario(usuario)
+
+
+def cambiar_clave(usuario, clave_actual, clave_nueva):
+    fila = q1("SELECT * FROM usuarios WHERE usuario=%s AND activo", (usuario,))
+    if not fila or not bcrypt.checkpw(clave_actual.encode(), fila["password_hash"].encode()):
+        return "La contraseña actual no es correcta."
+    if len(clave_nueva) < 6:
+        return "La nueva contraseña debe tener al menos 6 caracteres."
+    h = bcrypt.hashpw(clave_nueva.encode(), bcrypt.gensalt()).decode()
+    q("UPDATE usuarios SET password_hash=%s WHERE usuario=%s", (h, usuario))
+    return None
+
+
+def crear_usuario(usuario, pn, sn, pa, sa, correo, rol, clave):
+    u_limpio = usuario.strip().lower()
+    if q1("SELECT 1 FROM usuarios WHERE usuario=%s", (u_limpio,)):
+        return "Ese nombre de usuario ya existe."
+    if len(clave) < 6:
+        return "La contraseña debe tener al menos 6 caracteres."
+    if rol not in ("JUEZ", "SECRETARIA", "EQUIPO"):
+        return "Rol inválido."
+    nom = nombre_corto(pn, pa)
+    h = bcrypt.hashpw(clave.encode(), bcrypt.gensalt()).decode()
+    q(
+        "INSERT INTO usuarios (usuario, nombre, primer_nombre, segundo_nombre, primer_apellido, segundo_apellido, correo, rol, password_hash) "
+        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+        (u_limpio, nom, pn.strip(), (sn or "").strip(), pa.strip(), (sa or "").strip(), correo.strip().lower(), rol, h),
+    )
     return None

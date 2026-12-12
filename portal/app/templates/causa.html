@@ -1,84 +1,430 @@
 {% extends "base.html" %}{% block titulo %}{{ c.numero_expediente }}{% endblock %}
 {% block contenido %}
-<p><a href="/causas">← Causas</a></p>
-<h1>Expediente {{ c.numero_expediente }} <span class="etq">{{ c.estado_procesal }}</span></h1>
-<div class="rejilla r3">
-<div class="tarjeta" style="grid-column:span 2"><h2>Datos de la causa (tabla maestra)</h2>
-<table>
-<tr><th>Demandante</th><td>{{ c.demandante }}</td><th>Demandado</th><td>{{ c.demandado }}</td></tr>
-<tr><th>Materia</th><td>{{ c.materia }}</td><th>Procedimiento</th><td>{{ c.procedimiento }}</td></tr>
-<tr><th>Fecha de ingreso</th><td>{{ c.fecha_ingreso|fecha }}</td><th>Estado de oficio</th><td>{% if c.estado_oficio=='Pendiente de respuesta' %}<span class="etq alerta">{{ c.estado_oficio }}</span>{% else %}{{ c.estado_oficio }}{% endif %}</td></tr>
-<tr><th>Fecha de vencimiento</th><td>{{ c.fecha_vencimiento|fecha }}{% if c.tipo_evento %} · {{ c.tipo_evento }}{% endif %}{% set d = c.fecha_vencimiento|dias %}{% if d is not none %} · <span class="{{ 'vence-pronto' if d<=3 }}">≈ {{ d }} días hábiles</span>{% endif %}</td><th>Responsable</th><td>{{ c.responsable or '' }}</td></tr>
-</table>
-{% if u.rol != 'EQUIPO' %}
-<form class="linea" method="post" action="/causas/{{ c.id }}/estado" style="margin-top:14px">
- <div><label>Estado procesal</label><select name="estado_procesal">{% for e in ESTADOS %}<option {{ 'selected' if e==c.estado_procesal }}>{{ e }}</option>{% endfor %}</select></div>
- <div><label>Fecha de vencimiento</label><input type="date" name="fecha_vencimiento" value="{{ c.fecha_vencimiento or '' }}"></div>
- <div><label>Tipo de evento</label><select name="tipo_evento"><option value="">—</option>{% for e in TIPOS_EVENTO %}<option {{ 'selected' if e==c.tipo_evento }}>{{ e }}</option>{% endfor %}</select></div>
- <div><label>Responsable</label><select name="responsable">{% for e in RESPONSABLES %}<option {{ 'selected' if e==c.responsable }}>{{ e }}</option>{% endfor %}</select></div>
- <div><label>Estado de oficio</label><select name="estado_oficio">{% for e in ESTADOS_OFICIO %}<option {{ 'selected' if e==c.estado_oficio }}>{{ e }}</option>{% endfor %}</select></div>
- <button class="btn">Guardar y sincronizar</button>
-</form>{% endif %}
+{% set d_venc = c.fecha_vencimiento|dias %}
+{% set pend_ia = hallazgos|selectattr('decision', 'equalto', 'PENDIENTE')|list|length %}
+
+<div class="volver-bar">
+  <a class="btn-volver" href="/causas">
+    <svg class="ico-svg sm" viewBox="0 0 24 24" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+    Volver a Causas
+  </a>
 </div>
-<div class="tarjeta sistemas"><h2>Sistemas vinculados</h2>
-{% if url_af %}<a class="app" target="_blank" href="/sso/appflowy?destino={{ url_af[AF_PUBLIC|length:]|urlencode }}"><span class="ico" style="background:#fcd34d;color:#111">AF</span><span><b>AppFlowy</b><br><span class="ayuda">Fila {{ c.af_row_id[:8] }}… en «Causas»</span></span></a>{% endif %}
-{% if url_oc_path %}<a class="app" target="_blank" href="/sso/opencontracts?destino={{ url_oc_path|urlencode }}"><span class="ico" style="background:#3b6ef0">OC</span><span><b>OpenContracts</b><br><span class="ayuda">Corpus «Expediente {{ c.numero_expediente }}»</span></span></a>{% endif %}
-<p class="ayuda">Sincronización: <span class="etq {{ 'ok' if c.estado_sync=='sincronizada' else 'mal' }}">{{ c.estado_sync }}</span><br>{{ c.sincronizado_en|fechahora }}</p>
-</div></div>
 
-<div class="rejilla r2">
-<div class="tarjeta"><h2>1 · Escritos del expediente (OpenContracts)</h2>
-<table><tr><th>Tipo</th><th>Documento</th><th>Subido</th></tr>
-{% for d in docs %}<tr><td><span class="etq ne">{{ d.tipo_escrito }}</span></td><td>{% if d.oc_document_slug %}<a target="_blank" href="/sso/opencontracts?destino={{ ('/d/' ~ c.oc_creator_slug ~ '/' ~ c.oc_corpus_slug ~ '/' ~ d.oc_document_slug)|urlencode }}">{{ d.titulo }}</a>{% else %}{{ d.titulo }}{% endif %}</td><td class="ayuda">{{ d.subido_en|fechahora }}<br>{{ d.subido_por }}</td></tr>
-{% else %}<tr><td colspan="3" class="ayuda">Aún no hay escritos.</td></tr>{% endfor %}</table>
-<form method="post" enctype="multipart/form-data" action="/causas/{{ c.id }}/documentos" class="linea" style="margin-top:12px">
- <div><label>Tipo de escrito</label><select name="tipo">{% for t in TIPOS %}<option>{{ t }}</option>{% endfor %}</select></div>
- <div style="flex:1"><label>Título</label><input name="titulo" required placeholder="Libelo de demanda"></div>
- <div><label>PDF</label><input type="file" name="archivo" accept="application/pdf" required></div>
- <button class="btn">Subir e indexar</button>
-</form></div>
+<section class="causa-cab">
+  <div>
+    <div class="causa-titulo-row">
+      <h1 class="mono" style="font-size:1.55rem">{{ c.numero_expediente }}</h1>
+      <span class="etq" data-estado="{{ c.estado_procesal }}">{{ c.estado_procesal }}</span>
+      <span class="etq {{ 'ok' if c.estado_sync=='sincronizada' else 'mal' }}">{{ c.estado_sync or 'sin mapeo' }}</span>
+      {% if c.estado_oficio=='Pendiente de respuesta' %}<span class="etq alerta">Oficio pendiente</span>{% endif %}
+    </div>
+    <p class="causa-partes"><strong>{{ c.demandante }}</strong> contra <strong>{{ c.demandado }}</strong> · {{ c.materia }} ({{ c.procedimiento }})</p>
+  </div>
 
-<div class="tarjeta"><h2>2 · Borradores y tareas (AppFlowy)</h2>
-<form method="post" action="/causas/{{ c.id }}/borrador" class="linea">
- <div style="flex:1"><label>Modelo base del repositorio</label><select name="modelo">{% for m in MODELOS %}<option>{{ m }}</option>{% endfor %}</select></div>
- <button class="btn am">Generar borrador</button></form>
-<ul>{% for b in borradores %}<li><a target="_blank" href="/sso/appflowy?destino={{ ('/app/' ~ c.af_workspace_id ~ '/' ~ b.af_view_id)|urlencode }}">Borrador · {{ b.modelo }}</a> <span class="ayuda">{{ b.creado_en|fechahora }} · {{ b.creado_por }}</span></li>{% endfor %}</ul>
-<form method="post" action="/causas/{{ c.id }}/tareas" style="margin-top:10px">
- <div class="rejilla r3"><div><label>Tarea</label><input name="titulo" required placeholder="Proyecto de sentencia"></div>
- <div><label>Responsable</label><select name="responsable">{% for r in RESPONSABLES %}<option>{{ r }}</option>{% endfor %}</select></div>
- <div><label>Fecha límite</label><input type="date" name="fecha_limite"></div></div>
- <div class="campo" style="margin-top:8px"><label>Directrices del juez (separe con «;»)</label><input name="directrices" placeholder="Verificar nombres de las partes; recalcular el saldo; unificar la calificación del pago"></div>
- <button class="btn sec">Asignar en el tablero del despacho</button></form>
-<ul>{% for t in tareas %}<li>{{ t.titulo }} → <b>{{ t.responsable }}</b> <span class="ayuda">{{ t.fecha_limite|fecha }}</span></li>{% endfor %}</ul>
-</div></div>
+  <div class="causa-acciones">
+    {% if url_af %}
+    <a class="btn sec pq" target="_blank" href="/sso/appflowy?destino={{ url_af[AF_PUBLIC|length:]|urlencode }}" title="Fila {{ c.af_row_id[:8] }} en AppFlowy">
+      AppFlowy
+      <svg class="ico-svg sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg>
+    </a>
+    {% endif %}
+    {% if url_oc_path %}
+    <a class="btn lu pq" target="_blank" href="/sso/opencontracts?destino={{ url_oc_path|urlencode }}" title="Abrir expediente digital en OpenContracts">
+      OpenContracts
+      <svg class="ico-svg sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg>
+    </a>
+    {% endif %}
+  </div>
+</section>
 
-<div class="tarjeta" id="hallazgos"><h2>3 · Hallazgos de la IA: decisión del juez</h2>
-<p class="ayuda">Las respuestas del asistente de OpenContracts llegan aquí con sus fuentes. Solo el juez las aprueba o rechaza; la decisión queda en la bitácora y en Discussions de OpenContracts.</p>
-<form method="post" action="/causas/{{ c.id }}/hallazgos/importar" style="display:inline"><button class="btn">Traer respuestas de OpenContracts</button></form>
-{% if u.rol == 'JUEZ' %}<form method="post" action="/causas/{{ c.id }}/extraccion" style="display:inline;margin-left:10px" target="_blank"><button class="btn sec" title="Demandante, demandado, fecha de la demanda y pretensión principal">{% if c.oc_extract_id %}Ver extracción de datos clave{% else %}Preparar extracción de datos clave{% endif %}</button></form>{% endif %}
-<details style="display:inline-block;margin-left:10px"><summary class="btn sec pq">Registrar hallazgo manual</summary>
-<form method="post" action="/causas/{{ c.id }}/hallazgos/manual" style="margin-top:8px;min-width:520px"><div class="campo"><label>Hallazgo</label><textarea name="texto" rows="3" required></textarea></div>
-<div class="campo"><label>Cita (documento y página)</label><input name="fuente"></div><button class="btn sec">Registrar</button></form></details>
-<div style="margin-top:14px">
-{% for h in hallazgos %}<div class="hallazgo {{ h.decision }}">
- <div><span class="etq {{ 'ok' if h.decision=='APROBADA' else 'mal' if h.decision=='RECHAZADA' else 'alerta' }}">{{ h.decision }}</span> <b>#{{ h.id }}</b> {% if h.pregunta %}<span class="ayuda">Consulta: {{ h.pregunta }}</span>{% endif %}</div>
- <div class="r">{{ h.respuesta }}</div>
- {% for f in h.fuentes %}<div class="cita">{{ f.cita or f.text or f.rawText or f.raw_text or (f|json) }}{% if f.page is defined %} · pág. {{ f.page + 1 if f.page is number else f.page }}{% endif %}</div>{% endfor %}
- {% if h.decision=='PENDIENTE' and u.rol=='JUEZ' %}
- <form method="post" action="/hallazgos/{{ h.id }}/decision" class="linea" style="margin-top:8px">
-  <div style="flex:1"><input name="comentario" placeholder="Comentario del juez (opcional)"></div>
-  <button class="btn" name="decision" value="APROBADA" style="background:#15803d">Aprobar</button>
-  <button class="btn ro" name="decision" value="RECHAZADA">Rechazar</button></form>
- {% elif h.decision!='PENDIENTE' %}<div class="ayuda">{{ h.decidido_por }} · {{ h.decidido_en|fechahora }}{% if h.comentario %} · «{{ h.comentario }}»{% endif %}</div>{% endif %}
-</div>{% else %}<p class="ayuda">Sin hallazgos todavía.</p>{% endfor %}
-</div></div>
-
-<div class="rejilla r2">
-<div class="tarjeta"><h2>4 · Cierre de la causa</h2>
-{% if u.rol=='JUEZ' %}<form method="post" action="/causas/{{ c.id }}/cerrar"><div class="campo"><label>Criterio jurídico a resguardar</label>
-<textarea name="criterio" rows="3" placeholder="El abono admitido por ambas partes se imputa al precio como pago parcial; el saldo es la diferencia aritmética."></textarea></div>
-<button class="btn ne">Publicar sentencia y cerrar</button></form>{% else %}<p class="ayuda">Solo el juez puede cerrar la causa.</p>{% endif %}</div>
-<div class="tarjeta"><h2>Bitácora de esta causa</h2><table class="bit">{% for b in bit %}<tr><td>{{ b.fecha|fechahora }}</td><td>{{ b.accion }}<br><span class="ayuda">{{ b.sistema }} · {{ b.usuario }}</span></td></tr>{% endfor %}</table>
-<a href="/bitacora?causa={{ c.numero_expediente }}">Ver completa</a></div>
+<div class="tabs-bar" role="tablist" aria-label="Secciones de la causa">
+  <button type="button" class="tab-btn activo" role="tab" data-tab="resumen" aria-selected="true">Resumen y estado</button>
+  <button type="button" class="tab-btn" role="tab" data-tab="escritos" aria-selected="false">
+    Escritos <span class="tab-count">{{ docs|length }}</span>
+  </button>
+  <button type="button" class="tab-btn" role="tab" data-tab="borradores" aria-selected="false">
+    Borradores y tareas <span class="tab-count">{{ (borradores|length) + (tareas|length) }}</span>
+  </button>
+  <button type="button" class="tab-btn" role="tab" data-tab="hallazgos" aria-selected="false">
+    Hallazgos IA
+    <span class="tab-count {{ 'alerta' if pend_ia > 0 }}">{{ pend_ia if pend_ia > 0 else hallazgos|length }}</span>
+  </button>
+  <button type="button" class="tab-btn" role="tab" data-tab="cierre" aria-selected="false">
+    Cierre y bitácora <span class="tab-count">{{ bit|length }}</span>
+  </button>
 </div>
+
+<!-- ── TAB 1: RESUMEN Y ESTADO ──────────────────────────────────────────── -->
+<section class="tab-panel activo" id="panel-resumen" role="tabpanel">
+  <div class="form-card">
+    <div class="form-card-head" style="justify-content:space-between;flex-wrap:wrap">
+      <div>
+        <h2>Datos maestros de la causa</h2>
+        <p>Información principal del expediente registrada en el tribunal.</p>
+      </div>
+      <span style="font-size:0.84rem;color:#cbd8ec">Última sincronización: <strong class="mono" style="color:#fde047">{{ c.sincronizado_en|fechahora }}</strong></span>
+    </div>
+    <div class="form-card-body" style="padding-bottom:24px">
+      <dl class="meta-grid">
+        <div class="meta-item">
+          <dt><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Demandante</dt>
+          <dd>{{ c.demandante }}</dd>
+        </div>
+        <div class="meta-item">
+          <dt><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Demandado</dt>
+          <dd>{{ c.demandado }}</dd>
+        </div>
+        <div class="meta-item">
+          <dt><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>Materia</dt>
+          <dd>{{ c.materia }}</dd>
+        </div>
+        <div class="meta-item">
+          <dt><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>Procedimiento</dt>
+          <dd>{{ c.procedimiento }}</dd>
+        </div>
+        <div class="meta-item">
+          <dt><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>Fecha de ingreso</dt>
+          <dd class="mono">{{ c.fecha_ingreso|fecha }}</dd>
+        </div>
+        <div class="meta-item">
+          <dt><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Responsable</dt>
+          <dd>{{ c.responsable or 'Sin asignar' }}</dd>
+        </div>
+        <div class="meta-item">
+          <dt><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>Estado de oficio</dt>
+          <dd>{% if c.estado_oficio=='Pendiente de respuesta' %}<span class="etq alerta">{{ c.estado_oficio }}</span>{% else %}{{ c.estado_oficio }}{% endif %}</dd>
+        </div>
+        <div class="meta-item">
+          <dt><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>Vencimiento</dt>
+          <dd>
+            <span class="mono">{{ c.fecha_vencimiento|fecha }}</span>
+            {% if c.tipo_evento %}<div class="ayuda" style="margin-top:2px;font-weight:500">{{ c.tipo_evento }}</div>{% endif %}
+            {% if d_venc is not none %}
+              <div style="margin-top:6px">
+                {% if d_venc < 0 %}<span class="vence-pronto">Vencido hace {{ -d_venc }} {{ 'día' if -d_venc == 1 else 'días' }}</span>
+                {% elif d_venc == 0 %}<span class="vence-pronto">Vence hoy</span>
+                {% elif d_venc <= 3 %}<span class="vence-pronto">En {{ d_venc }} {{ 'día hábil' if d_venc == 1 else 'días hábiles' }}</span>
+                {% else %}<span class="ayuda">En {{ d_venc }} días hábiles</span>{% endif %}
+              </div>
+            {% endif %}
+          </dd>
+        </div>
+      </dl>
+    </div>
+  </div>
+
+  {% if u.rol != 'EQUIPO' %}
+  <div class="form-card">
+    <div class="form-card-head">
+      <div>
+        <h2>Actualizar estado y vencimiento</h2>
+        <p>Modifique el avance procesal, la próxima fecha de actuación o el responsable asignado.</p>
+      </div>
+    </div>
+    <div class="form-card-body" style="padding-bottom:24px">
+      <form method="post" action="/causas/{{ c.id }}/estado" novalidate data-validar-es>
+        <div class="rejilla r3" style="margin-bottom:18px">
+          <div class="campo" style="margin-bottom:0">
+            <label>Estado procesal</label>
+            <select name="estado_procesal">{% for e in ESTADOS %}<option {{ 'selected' if e==c.estado_procesal }}>{{ e }}</option>{% endfor %}</select>
+          </div>
+          <div class="campo" style="margin-bottom:0">
+            <label>Fecha de vencimiento</label>
+            <input type="date" name="fecha_vencimiento" value="{{ c.fecha_vencimiento or '' }}">
+          </div>
+          <div class="campo" style="margin-bottom:0">
+            <label>Tipo de evento</label>
+            <select name="tipo_evento"><option value="">—</option>{% for e in TIPOS_EVENTO %}<option {{ 'selected' if e==c.tipo_evento }}>{{ e }}</option>{% endfor %}</select>
+          </div>
+          <div class="campo" style="margin-bottom:0">
+            <label>Responsable</label>
+            <select name="responsable">{% for e in RESPONSABLES %}<option {{ 'selected' if e==c.responsable }}>{{ e }}</option>{% endfor %}</select>
+          </div>
+          <div class="campo" style="margin-bottom:0">
+            <label>Estado de oficio</label>
+            <select name="estado_oficio">{% for e in ESTADOS_OFICIO %}<option {{ 'selected' if e==c.estado_oficio }}>{{ e }}</option>{% endfor %}</select>
+          </div>
+        </div>
+        <button class="btn" type="submit">Guardar y sincronizar</button>
+      </form>
+    </div>
+  </div>
+  {% endif %}
+</section>
+
+<!-- ── TAB 2: ESCRITOS (OPENCONTRACTS) ──────────────────────────────────── -->
+<section class="tab-panel" id="panel-escritos" role="tabpanel">
+  <div class="rejilla r2-1">
+    <div class="tarjeta">
+      <div class="tarjeta-head">
+        <h2>Escritos del expediente</h2>
+        <span class="ayuda">Indexados en OpenContracts</span>
+      </div>
+      <div class="tabla-wrap">
+        <table>
+          <thead><tr><th>Tipo</th><th>Documento</th><th>Subido</th></tr></thead>
+          <tbody>
+          {% for d in docs %}
+            <tr>
+              <td><span class="etq ne">{{ d.tipo_escrito }}</span></td>
+              <td>
+                {% if d.oc_document_slug %}
+                  <a target="_blank" href="/sso/opencontracts?destino={{ ('/d/' ~ c.oc_creator_slug ~ '/' ~ c.oc_corpus_slug ~ '/' ~ d.oc_document_slug)|urlencode }}" style="font-weight:600">{{ d.titulo }}</a>
+                {% else %}
+                  <strong>{{ d.titulo }}</strong>
+                {% endif %}
+              </td>
+              <td class="ayuda"><span class="mono">{{ d.subido_en|fechahora }}</span><br>{{ d.subido_por }}</td>
+            </tr>
+          {% else %}
+            <tr><td colspan="3" class="vacio">Aún no hay escritos cargados en este expediente.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="tarjeta">
+      <h2>Subir nuevo escrito</h2>
+      <p class="ayuda" style="margin-top:0">El PDF se etiqueta automáticamente y se indexa para búsqueda y chat con IA.</p>
+      <form method="post" enctype="multipart/form-data" action="/causas/{{ c.id }}/documentos" novalidate data-validar-es>
+        <div class="campo">
+          <label>Tipo de escrito <span class="tag-ob">Obligatorio</span></label>
+          <select name="tipo">{% for t in TIPOS %}<option>{{ t }}</option>{% endfor %}</select>
+        </div>
+        <div class="campo">
+          <label>Título del documento <span class="tag-ob">Obligatorio</span></label>
+          <input name="titulo" required placeholder="Ej. Libelo de demanda" data-msg-req="Escriba un título para identificar el escrito.">
+        </div>
+        <div class="campo">
+          <label>Archivo PDF <span class="tag-ob">Obligatorio</span></label>
+          <input type="file" name="archivo" accept="application/pdf" required data-msg-req="Seleccione un archivo PDF desde su equipo.">
+        </div>
+        <button class="btn" type="submit" style="width:100%">Subir e indexar</button>
+      </form>
+    </div>
+  </div>
+</section>
+
+<!-- ── TAB 3: BORRADORES Y TAREAS (APPFLOWY) ────────────────────────────── -->
+<section class="tab-panel" id="panel-borradores" role="tabpanel">
+  <div class="rejilla r2">
+    <div class="tarjeta">
+      <h2>Borradores desde modelos</h2>
+      <p class="ayuda" style="margin-top:0">Crea un documento en AppFlowy a partir de las plantillas del repositorio del tribunal.</p>
+      <form method="post" action="/causas/{{ c.id }}/borrador" class="linea">
+        <div style="flex:1;min-width:200px">
+          <label>Modelo base del repositorio</label>
+          <select name="modelo">{% for m in MODELOS %}<option>{{ m }}</option>{% endfor %}</select>
+        </div>
+        <button class="btn lu" type="submit">Generar borrador</button>
+      </form>
+
+      {% if borradores %}
+      <ul class="lista-items">
+        {% for b in borradores %}
+        <li>
+          <div>
+            <a target="_blank" href="/sso/appflowy?destino={{ ('/app/' ~ c.af_workspace_id ~ '/' ~ b.af_view_id)|urlencode }}" style="font-weight:600">Borrador · {{ b.modelo }}</a>
+            <div class="ayuda"><span class="mono">{{ b.creado_en|fechahora }}</span> · {{ b.creado_por }}</div>
+          </div>
+          <svg class="ico-svg sm" viewBox="0 0 24 24" style="color:var(--ink-muted)" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="vacio">Sin borradores generados todavía.</p>
+      {% endif %}
+    </div>
+
+    <div class="tarjeta">
+      <h2>Tareas del despacho (Kanban)</h2>
+      <form method="post" action="/causas/{{ c.id }}/tareas" novalidate data-validar-es>
+        <div class="campo">
+          <label>Título de la tarea <span class="tag-ob">Obligatorio</span></label>
+          <input name="titulo" required placeholder="Ej. Proyecto de sentencia" data-msg-req="Escriba el título de la tarea.">
+        </div>
+        <div class="rejilla r2" style="margin-bottom:14px">
+          <div>
+            <label>Responsable</label>
+            <select name="responsable">{% for r in RESPONSABLES %}<option>{{ r }}</option>{% endfor %}</select>
+          </div>
+          <div>
+            <label>Fecha límite</label>
+            <input type="date" name="fecha_limite">
+          </div>
+        </div>
+        <div class="campo">
+          <label>Directrices del juez <span class="ayuda" style="font-weight:400">(separe con «;»)</span></label>
+          <input name="directrices" placeholder="Verificar nombres de las partes; recalcular el saldo; unificar la calificación del pago">
+        </div>
+        <button class="btn sec" type="submit">Asignar en el tablero del despacho</button>
+      </form>
+
+      {% if tareas %}
+      <ul class="lista-items">
+        {% for t in tareas %}
+        <li>
+          <div><strong>{{ t.titulo }}</strong><div class="ayuda">Responsable: {{ t.responsable }}</div></div>
+          <span class="mono ayuda">{{ t.fecha_limite|fecha }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="vacio">No hay tareas asignadas a esta causa.</p>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<!-- ── TAB 4: HALLAZGOS IA ──────────────────────────────────────────────── -->
+<section class="tab-panel" id="panel-hallazgos" role="tabpanel">
+  <div class="tarjeta" id="hallazgos">
+    <div class="tarjeta-head">
+      <div>
+        <h2>Hallazgos de la IA · Decisión del juez</h2>
+        <p class="ayuda" style="margin:4px 0 0">Las respuestas del asistente de OpenContracts llegan con sus fuentes citadas. Solo el juez aprueba o rechaza; cada decisión se registra en la bitácora y en Discussions.</p>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:18px">
+      <form method="post" action="/causas/{{ c.id }}/hallazgos/importar">
+        <button class="btn" type="submit">Traer respuestas de OpenContracts</button>
+      </form>
+      {% if u.rol == 'JUEZ' %}
+      <form method="post" action="/causas/{{ c.id }}/extraccion" target="_blank">
+        <button class="btn sec" type="submit" title="Demandante, demandado, fecha de la demanda y pretensión principal">
+          {% if c.oc_extract_id %}Ver extracción de datos clave{% else %}Preparar extracción de datos clave{% endif %}
+        </button>
+      </form>
+      {% endif %}
+      <details class="desplegable">
+        <summary class="btn sec pq">Registrar hallazgo manual</summary>
+        <form method="post" action="/causas/{{ c.id }}/hallazgos/manual" class="tarjeta" style="margin-top:12px;margin-bottom:0;max-width:600px;background:var(--surface-subtle)" novalidate data-validar-es>
+          <div class="campo">
+            <label>Hallazgo <span class="tag-ob">Obligatorio</span></label>
+            <textarea name="texto" rows="3" required placeholder="Describa la inconsistencia o punto jurídico identificado…" data-msg-req="Escriba la descripción del hallazgo."></textarea>
+          </div>
+          <div class="campo">
+            <label>Cita (documento y página)</label>
+            <input name="fuente" placeholder="Ej. Borrador de sentencia · pág. 3">
+          </div>
+          <button class="btn" type="submit">Registrar hallazgo</button>
+        </form>
+      </details>
+    </div>
+
+    {% for h in hallazgos %}
+    <article class="hallazgo {{ h.decision }}">
+      <div class="hallazgo-head">
+        <span class="etq {{ 'ok' if h.decision=='APROBADA' else 'mal' if h.decision=='RECHAZADA' else 'alerta' }}">{{ h.decision }}</span>
+        <strong class="mono">#{{ h.id }}</strong>
+        {% if h.pregunta %}<span class="ayuda">Consulta: {{ h.pregunta }}</span>{% endif %}
+      </div>
+      <div class="r">{{ h.respuesta }}</div>
+      {% for f in h.fuentes %}
+      <div class="cita">{{ f.cita or f.text or f.rawText or f.raw_text or (f|json) }}{% if f.page is defined %} · <strong>pág. {{ f.page + 1 if f.page is number else f.page }}</strong>{% endif %}</div>
+      {% endfor %}
+
+      {% if h.decision=='PENDIENTE' and u.rol=='JUEZ' %}
+      <form method="post" action="/hallazgos/{{ h.id }}/decision" class="linea" style="margin-top:12px">
+        <div style="flex:1;min-width:220px"><input name="comentario" placeholder="Comentario del juez (opcional)"></div>
+        <button class="btn ok" name="decision" value="APROBADA" type="submit">Aprobar</button>
+        <button class="btn ro" name="decision" value="RECHAZADA" type="submit">Rechazar</button>
+      </form>
+      {% elif h.decision!='PENDIENTE' %}
+      <div class="ayuda" style="margin-top:10px">{{ h.decidido_por }} · <span class="mono">{{ h.decidido_en|fechahora }}</span>{% if h.comentario %} · «{{ h.comentario }}»{% endif %}</div>
+      {% endif %}
+    </article>
+    {% else %}
+    <div class="vacio">Sin hallazgos registrados todavía. Use «Traer respuestas de OpenContracts» o registre uno manualmente.</div>
+    {% endfor %}
+  </div>
+</section>
+
+<!-- ── TAB 5: CIERRE Y BITÁCORA ─────────────────────────────────────────── -->
+<section class="tab-panel" id="panel-cierre" role="tabpanel">
+  <div class="rejilla r2">
+    <div class="tarjeta">
+      <h2>Cierre de la causa</h2>
+      {% if u.rol=='JUEZ' %}
+      <p class="ayuda" style="margin-top:0">Publica la sentencia, cambia el estado procesal a <strong>Cierre</strong> y resguarda el criterio jurídico en <em>Criterios jurídicos y notas</em>.</p>
+      <form method="post" action="/causas/{{ c.id }}/cerrar" data-confirmar="¿Confirma que desea publicar la sentencia y cerrar el expediente {{ c.numero_expediente }}? La causa pasará al estado Cierre.">
+        <div class="campo">
+          <label>Criterio jurídico a resguardar</label>
+          <textarea name="criterio" rows="4" placeholder="El abono admitido por ambas partes se imputa al precio como pago parcial; el saldo es la diferencia aritmética."></textarea>
+        </div>
+        <button class="btn ne" type="submit">Publicar sentencia y cerrar</button>
+      </form>
+      {% else %}
+      <p class="vacio">Solo el juez tiene permisos para publicar sentencia y cerrar la causa.</p>
+      {% endif %}
+    </div>
+
+    <div class="tarjeta">
+      <div class="tarjeta-head">
+        <h2>Bitácora de esta causa</h2>
+        <a class="btn sec pq" href="/bitacora?causa={{ c.numero_expediente }}">Ver completa</a>
+      </div>
+      <div class="tabla-wrap">
+        <table class="bit">
+          <tbody>
+          {% for b in bit %}
+            <tr>
+              <td class="mono" style="white-space:nowrap;font-size:0.78rem;color:var(--ink-secondary)">{{ b.fecha|fechahora }}</td>
+              <td>{{ b.accion }}<br><span class="ayuda">{{ b.sistema }} · {{ b.usuario }}</span></td>
+            </tr>
+          {% else %}
+            <tr><td colspan="2" class="vacio">Sin eventos registrados.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+(function () {
+  const key = 'lucern-tab-{{ c.id }}';
+  const tabs = document.querySelectorAll('.tab-btn[data-tab]');
+  const panels = document.querySelectorAll('.tab-panel');
+  const valid = new Set(['resumen', 'escritos', 'borradores', 'hallazgos', 'cierre']);
+
+  function activar(nombre, guardar) {
+    if (!valid.has(nombre)) nombre = 'resumen';
+    tabs.forEach(t => {
+      const ok = t.dataset.tab === nombre;
+      t.classList.toggle('activo', ok);
+      t.setAttribute('aria-selected', ok ? 'true' : 'false');
+    });
+    panels.forEach(p => p.classList.toggle('activo', p.id === 'panel-' + nombre));
+    if (guardar) {
+      try { sessionStorage.setItem(key, nombre); } catch {}
+    }
+  }
+
+  tabs.forEach((t, idx) => {
+    t.addEventListener('click', () => activar(t.dataset.tab, true));
+    t.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        const next = (idx + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+        tabs[next].focus();
+        activar(tabs[next].dataset.tab, true);
+      }
+    });
+  });
+
+  const hash = (location.hash || '').replace('#', '').replace('panel-', '');
+  if (valid.has(hash)) {
+    activar(hash, true);
+  } else {
+    try {
+      const saved = sessionStorage.getItem(key);
+      if (saved && valid.has(saved)) activar(saved, false);
+    } catch {}
+  }
+})();
+</script>
 {% endblock %}

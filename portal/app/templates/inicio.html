@@ -1,27 +1,290 @@
 {% extends "base.html" %}{% block titulo %}Inicio{% endblock %}
 {% block contenido %}
-<h1>Despacho · {{ u.nombre }}</h1>
-<div class="rejilla r4">
-  <div class="tarjeta kpi"><div class="n">{{ causas|length }}</div><div class="t">Causas en el despacho</div></div>
-  <div class="tarjeta kpi am"><div class="n">{{ proximas|length }}</div><div class="t">Vencimientos y audiencias próximos</div></div>
-  <div class="tarjeta kpi ro"><div class="n">{{ pendientes }}</div><div class="t">Hallazgos de IA por decidir</div></div>
-  <div class="tarjeta kpi ne"><div class="n" style="font-size:1.05rem;padding-top:10px">{{ (sync.fecha[:16]|replace('T',' ')) if sync else 'pendiente' }}</div><div class="t">Última sincronización (UTC)</div></div>
+{% set urgentes = namespace(n=0) %}
+{% for c in proximas %}{% set dd = c.fecha_vencimiento|dias %}{% if dd is not none and dd <= 3 %}{% set urgentes.n = urgentes.n + 1 %}{% endif %}{% endfor %}
+
+<div class="page-head">
+  <div>
+    <h1>Hola, {{ u.nombre }}</h1>
+    <p class="subtitulo">
+      Tiene <strong>{{ causas|length }}</strong> {{ 'causa activa' if causas|length == 1 else 'causas activas' }},
+      {% if urgentes.n > 0 %}
+        <strong style="color:#b91c1c">{{ urgentes.n }} {{ 'vencimiento urgente' if urgentes.n == 1 else 'vencimientos urgentes' }}</strong>
+      {% else %}
+        <strong>sin vencimientos urgentes</strong>
+      {% endif %}
+      y
+      {% if pendientes > 0 %}
+        <strong style="color:#92400e">{{ pendientes }} {{ 'hallazgo de IA por decidir' if pendientes == 1 else 'hallazgos de IA por decidir' }}</strong>.
+      {% else %}
+        <strong>sin hallazgos de IA pendientes</strong>.
+      {% endif %}
+    </p>
+  </div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap">
+    <form method="post" action="/sincronizar">
+      <button class="btn sec" type="submit">
+        <svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+        Sincronizar ahora
+      </button>
+    </form>
+    {% if u.rol != 'EQUIPO' %}
+    <a class="btn" href="/causas/nueva">
+      <svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      Registrar causa
+    </a>
+    {% endif %}
+  </div>
 </div>
-<div class="rejilla r2">
-<div class="tarjeta"><h2>Próximos vencimientos y audiencias</h2>
-<table><tr><th>Expediente</th><th>Evento</th><th>Fecha</th><th>Días hábiles (aprox.)</th></tr>
-{% for c in proximas %}{% set d = c.fecha_vencimiento|dias %}
-<tr><td><a href="/causas/{{ c.id }}">{{ c.numero_expediente }}</a></td><td>{{ c.tipo_evento }}<br><span class="ayuda">{{ c.estado_procesal }}</span></td><td>{{ c.fecha_vencimiento|fecha }}</td>
-<td class="{{ 'vence-pronto' if d is not none and d <= 3 }}">{{ d }} {% if d is not none and d <= 3 %}⚠{% endif %}</td></tr>
-{% else %}<tr><td colspan="4" class="ayuda">No hay actuaciones programadas.</td></tr>{% endfor %}
-</table><p class="ayuda">Estimación de lunes a viernes; no descuenta feriados ni días sin despacho. Los días de despacho del tribunal se registran en el calendario judicial de AppFlowy.</p></div>
-<div class="tarjeta"><h2>Integración</h2>
-<form method="post" action="/sincronizar"><button class="btn">⟳ Sincronizar AppFlowy y OpenContracts ahora</button></form>
-{% if sync %}<p class="ayuda">Resultado: {{ sync.resumen.actualizadas }} causa(s) actualizadas desde AppFlowy · {{ sync.resumen.documentos_oc }} documento(s) en OpenContracts
-{% if sync.resumen.nuevas_en_appflowy %}<br><span class="etq alerta">Pendientes de validar: {{ sync.resumen.nuevas_en_appflowy|join(', ') }}</span>{% endif %}
-{% if sync.resumen.duplicados %}<br><span class="etq mal">Duplicados: {{ sync.resumen.duplicados|join(', ') }}</span>{% endif %}</p>{% endif %}
-<h2 style="margin-top:16px">Actividad reciente</h2>
-<table class="bit">{% for b in ultimos %}<tr><td>{{ b.fecha|fechahora }}</td><td>{{ b.accion }}<br><span class="ayuda">{{ b.sistema }}{% if b.causa %} · {{ b.causa }}{% endif %}</span></td>
-<td><span class="etq {{ 'ok' if b.resultado=='OK' else 'alerta' if b.resultado=='ALERTA' else 'mal' }}">{{ b.resultado }}</span></td></tr>{% endfor %}</table>
-</div></div>
+
+<div class="kpi-grid">
+  <a class="kpi-card kpi-neutro" href="/causas">
+    <div class="kpi-top">
+      <span class="kpi-label">Causas en el despacho</span>
+      <span class="kpi-icon"><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>
+    </div>
+    <div class="kpi-val">{{ causas|length }}</div>
+    <div class="kpi-meta">Ver listado completo →</div>
+  </a>
+
+  <a class="kpi-card {{ 'kpi-rojo' if urgentes.n > 0 else 'kpi-neutro' }}" href="#calendario">
+    <div class="kpi-top">
+      <span class="kpi-label">Vencimientos y audiencias</span>
+      <span class="kpi-icon"><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>
+    </div>
+    <div class="kpi-val">{{ proximas|length }}</div>
+    <div class="kpi-meta">{{ urgentes.n ~ ' urgente(s) en ≤ 3 días' if urgentes.n > 0 else 'Sin vencimientos urgentes' }}</div>
+  </a>
+
+  <a class="kpi-card {{ 'kpi-ambar' if pendientes > 0 else 'kpi-verde' }}" href="/causas">
+    <div class="kpi-top">
+      <span class="kpi-label">Hallazgos de IA por decidir</span>
+      <span class="kpi-icon"><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z"/></svg></span>
+    </div>
+    <div class="kpi-val">{{ pendientes }}</div>
+    <div class="kpi-meta">{{ 'Requieren decisión del juez' if pendientes > 0 else 'Todo decidido' }}</div>
+  </a>
+
+  <a class="kpi-card {{ 'kpi-verde' if sync else 'kpi-neutro' }}" href="/integracion">
+    <div class="kpi-top">
+      <span class="kpi-label">Última sincronización</span>
+      <span class="kpi-icon"><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
+    </div>
+    <div class="kpi-val sm-val">{{ (sync.fecha[:16]|replace('T',' ')) if sync else 'Pendiente' }}</div>
+    <div class="kpi-meta">Hora UTC · Automática cada 60 s</div>
+  </a>
+</div>
+
+<section class="tarjeta" id="calendario">
+  <div class="tarjeta-head">
+    <div>
+      <h2>Calendario judicial del despacho</h2>
+      <div class="cal-leyenda" style="margin-top:4px">
+        <span><i class="cal-dot urg"></i>Rojo · Urgente (≤ 3 días)</span>
+        <span><i class="cal-dot sen"></i>Amarillo · Sentencia / Audiencia</span>
+        <span><i class="cal-dot cie"></i>Verde · Cerrada</span>
+        <span><i class="cal-dot nor"></i>Neutro · En trámite</span>
+      </div>
+    </div>
+    <div class="cal-controls">
+      <button type="button" class="btn sec pq" id="cal-prev" aria-label="Mes anterior">←</button>
+      <span class="cal-mes-titulo" id="cal-titulo"></span>
+      <button type="button" class="btn sec pq" id="cal-next" aria-label="Mes siguiente">→</button>
+      <button type="button" class="btn sec pq" id="cal-hoy">Hoy</button>
+      <a class="btn sec pq" href="/sso/appflowy" target="_blank" title="Abrir calendario completo en AppFlowy">
+        AppFlowy
+        <svg class="ico-svg sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg>
+      </a>
+    </div>
+  </div>
+  <div class="cal-grid" id="cal-grid" aria-live="polite"></div>
+</section>
+
+<script id="cal-data" type="application/json">
+[
+{% for c in causas if c.fecha_vencimiento %}
+  {
+    "id": {{ c.id }},
+    "exp": {{ c.numero_expediente|tojson }},
+    "fecha": {{ (c.fecha_vencimiento.isoformat() if c.fecha_vencimiento.isoformat is defined else c.fecha_vencimiento|string)|tojson }},
+    "evento": {{ (c.tipo_evento or 'Vencimiento')|tojson }},
+    "estado": {{ (c.estado_procesal or '')|tojson }},
+    "partes": {{ (c.demandante ~ ' vs ' ~ c.demandado)|tojson }},
+    "dias": {{ c.fecha_vencimiento|dias|tojson }}
+  }{{ ',' if not loop.last }}
+{% endfor %}
+]
+</script>
+
+<script>
+(function () {
+  const raw = document.getElementById('cal-data');
+  const grid = document.getElementById('cal-grid');
+  const titulo = document.getElementById('cal-titulo');
+  if (!raw || !grid || !titulo) return;
+
+  const eventos = JSON.parse(raw.textContent || '[]');
+  const porFecha = {};
+  for (const ev of eventos) {
+    const f = String(ev.fecha || '').slice(0, 10);
+    if (!f) continue;
+    (porFecha[f] = porFecha[f] || []).push(ev);
+  }
+
+  const hoy = new Date();
+  const hoyISO = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
+  let anio = hoy.getFullYear();
+  let mes = hoy.getMonth();
+
+  // Si el mes actual no tiene eventos pero hay un próximo evento, iniciar en el mes del próximo evento
+  const tieneEnMes = (y, m) => {
+    const pref = `${y}-${String(m + 1).padStart(2, '0')}-`;
+    return Object.keys(porFecha).some(k => k.startsWith(pref));
+  };
+  if (!tieneEnMes(anio, mes) && eventos.length > 0) {
+    const prox = eventos.find(e => String(e.fecha).slice(0, 10) >= hoyISO) || eventos[0];
+    const p = String(prox.fecha).slice(0, 10).split('-').map(Number);
+    if (p.length === 3 && p[0] && p[1]) { anio = p[0]; mes = p[1] - 1; }
+  }
+
+  const meses = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  const diasSem = ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
+
+  function claseEv(ev) {
+    if (ev.estado === 'Cierre') return 'cie';
+    if (ev.dias !== null && ev.dias !== undefined && ev.dias <= 3) return 'urg';
+    if (ev.estado === 'Sentencia' || /audiencia/i.test(ev.evento || '')) return 'sen';
+    return 'nor';
+  }
+
+  function render() {
+    titulo.textContent = `${meses[mes]} ${anio}`;
+    grid.innerHTML = '';
+
+    diasSem.forEach((d, i) => {
+      const h = document.createElement('div');
+      h.className = 'cal-dow' + (i >= 5 ? ' finde' : '');
+      h.textContent = d;
+      grid.appendChild(h);
+    });
+
+    const primero = new Date(anio, mes, 1);
+    const offset = (primero.getDay() + 6) % 7; // lunes = 0
+    const diasMes = new Date(anio, mes + 1, 0).getDate();
+    const totalCeldas = Math.ceil((offset + diasMes) / 7) * 7;
+
+    for (let i = 0; i < totalCeldas; i++) {
+      const fecha = new Date(anio, mes, i - offset + 1);
+      const y = fecha.getFullYear();
+      const m = fecha.getMonth();
+      const d = fecha.getDate();
+      const iso = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const col = i % 7;
+
+      const cell = document.createElement('div');
+      let cls = 'cal-cell';
+      if (m !== mes) cls += ' fuera';
+      if (col >= 5) cls += ' finde';
+      if (iso === hoyISO) cls += ' hoy';
+      cell.className = cls;
+
+      const num = document.createElement('div');
+      num.className = 'cal-num';
+      num.innerHTML = `<span>${d}</span>${iso === hoyISO ? '<span style="font-size:.66rem;color:var(--ink-secondary)">Hoy</span>' : ''}`;
+      cell.appendChild(num);
+
+      for (const ev of (porFecha[iso] || [])) {
+        const a = document.createElement('a');
+        a.href = `/causas/${ev.id}`;
+        a.className = `cal-ev ${claseEv(ev)}`;
+        a.title = `${ev.exp} · ${ev.evento} (${ev.estado})\n${ev.partes}`;
+        a.innerHTML = `<strong>${ev.exp}</strong><small>${ev.evento}</small>`;
+        cell.appendChild(a);
+      }
+      grid.appendChild(cell);
+    }
+  }
+
+  document.getElementById('cal-prev').addEventListener('click', () => {
+    mes--; if (mes < 0) { mes = 11; anio--; } render();
+  });
+  document.getElementById('cal-next').addEventListener('click', () => {
+    mes++; if (mes > 11) { mes = 0; anio++; } render();
+  });
+  document.getElementById('cal-hoy').addEventListener('click', () => {
+    anio = hoy.getFullYear(); mes = hoy.getMonth(); render();
+  });
+
+  render();
+})();
+</script>
+
+<div class="rejilla r2-1">
+  <section class="tarjeta" id="vencimientos">
+    <div class="tarjeta-head">
+      <h2>Próximos vencimientos y audiencias</h2>
+      <a class="btn sec pq" href="/causas">Todas las causas</a>
+    </div>
+    <div class="tabla-wrap">
+      <table>
+        <thead>
+          <tr><th>Expediente</th><th>Evento y estado</th><th>Fecha</th><th>Días hábiles</th></tr>
+        </thead>
+        <tbody>
+        {% for c in proximas %}{% set d = c.fecha_vencimiento|dias %}
+          <tr class="{{ 'fila-urgente' if d is not none and d <= 3 }}">
+            <td><a class="exp-link" href="/causas/{{ c.id }}">{{ c.numero_expediente }}</a></td>
+            <td><strong>{{ c.tipo_evento }}</strong><br><span class="etq" data-estado="{{ c.estado_procesal }}" style="margin-top:4px">{{ c.estado_procesal }}</span></td>
+            <td class="mono">{{ c.fecha_vencimiento|fecha }}</td>
+            <td class="num">
+              {% if d is not none and d <= 3 %}
+                <span class="vence-pronto">
+                  <svg class="ico-svg sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                  {% if d < 0 %}Vencido{% elif d == 0 %}Hoy{% elif d == 1 %}1 día{% else %}{{ d }} días{% endif %}
+                </span>
+              {% else %}
+                <span>{{ d }} días</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="4" class="vacio">No hay actuaciones programadas próximamente.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="ayuda" style="margin:12px 0 0">Estimación de lunes a viernes; no descuenta feriados ni días sin despacho. Los días de despacho del tribunal se gestionan en el calendario judicial de AppFlowy.</p>
+  </section>
+
+  <section class="tarjeta">
+    <div class="tarjeta-head">
+      <h2>Actividad reciente</h2>
+      <a class="btn sec pq" href="/bitacora">Bitácora</a>
+    </div>
+
+    {% if sync %}
+    <div style="background:var(--surface-subtle);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 12px;margin-bottom:14px;font-size:0.84rem">
+      <strong>Sincronización:</strong> {{ sync.resumen.actualizadas }} causa(s) actualizadas · {{ sync.resumen.documentos_oc }} documento(s) en OpenContracts
+      {% if sync.resumen.nuevas_en_appflowy %}<div style="margin-top:6px"><span class="etq alerta">Pendientes de validar: {{ sync.resumen.nuevas_en_appflowy|join(', ') }}</span></div>{% endif %}
+      {% if sync.resumen.duplicados %}<div style="margin-top:6px"><span class="etq mal">Duplicados: {{ sync.resumen.duplicados|join(', ') }}</span></div>{% endif %}
+    </div>
+    {% endif %}
+
+    <div class="tabla-wrap">
+      <table class="bit">
+        <tbody>
+        {% for b in ultimos %}
+          <tr>
+            <td class="mono" style="white-space:nowrap;font-size:0.78rem;color:var(--ink-secondary)">{{ b.fecha|fechahora }}</td>
+            <td>{{ b.accion }}<br><span class="ayuda">{{ b.sistema }}{% if b.causa %} · {{ b.causa }}{% endif %}</span></td>
+            <td style="text-align:right"><span class="etq {{ 'ok' if b.resultado=='OK' else 'alerta' if b.resultado=='ALERTA' else 'mal' }}">{{ b.resultado }}</span></td>
+          </tr>
+        {% else %}
+          <tr><td colspan="3" class="vacio">Sin actividad registrada aún.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
 {% endblock %}

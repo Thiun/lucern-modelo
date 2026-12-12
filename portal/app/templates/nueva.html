@@ -1,21 +1,115 @@
 {% extends "base.html" %}{% block titulo %}Registrar causa{% endblock %}
 {% block contenido %}
-<h1>Registrar causa</h1>
-<form method="post" action="/causas" class="tarjeta" style="max-width:980px">
-<p class="ayuda">Al guardar, Lucern valida los datos, crea la fila en AppFlowy (Causas), abre el expediente digital en OpenContracts y guarda el mapeo de identificadores. Los campos con <span style="color:#f43333">*</span> son obligatorios.</p>
-<div class="rejilla r3">
- <div class="campo"><label>N.º de expediente <span class="ob">*</span></label><input name="numero_expediente" value="{{ d.numero_expediente or '' }}" placeholder="AP11-V-2026-000842"><div class="ayuda">Formato del tribunal; debe ser único.</div></div>
- <div class="campo"><label>Fecha de ingreso <span class="ob">*</span></label><input type="date" name="fecha_ingreso" value="{{ d.fecha_ingreso or '' }}"></div>
- <div class="campo"><label>Estado de oficio</label><select name="estado_oficio">{% for m in ESTADOS_OFICIO %}<option {{ 'selected' if m==(d.estado_oficio or 'Sin oficios') }}>{{ m }}</option>{% endfor %}</select></div>
- <div class="campo"><label>Demandante <span class="ob">*</span></label><input name="demandante" value="{{ d.demandante or '' }}"></div>
- <div class="campo"><label>Demandado <span class="ob">*</span></label><input name="demandado" value="{{ d.demandado or '' }}"></div>
- <div class="campo"><label>Materia <span class="ob">*</span></label><select name="materia"><option value="">Seleccione…</option>{% for m in MATERIAS %}<option {{ 'selected' if m==d.materia }}>{{ m }}</option>{% endfor %}</select></div>
- <div class="campo"><label>Procedimiento <span class="ob">*</span></label><select name="procedimiento"><option value="">Seleccione…</option>{% for m in PROCEDIMIENTOS %}<option {{ 'selected' if m==d.procedimiento }}>{{ m }}</option>{% endfor %}</select></div>
- <div class="campo"><label>Estado procesal</label><select name="estado_procesal">{% for m in ESTADOS %}<option {{ 'selected' if m==d.estado_procesal }}>{{ m }}</option>{% endfor %}</select></div>
- <div class="campo"><label>Fecha de vencimiento</label><input type="date" name="fecha_vencimiento" value="{{ d.fecha_vencimiento or '' }}"></div>
- <div class="campo"><label>Tipo de evento</label><select name="tipo_evento"><option value="">Seleccione…</option>{% for m in TIPOS_EVENTO %}<option {{ 'selected' if m==d.tipo_evento }}>{{ m }}</option>{% endfor %}</select><div class="ayuda">Obligatorio si hay fecha de vencimiento.</div></div>
- <div class="campo"><label>Responsable</label><select name="responsable">{% for m in RESPONSABLES %}<option {{ 'selected' if m==d.responsable }}>{{ m }}</option>{% endfor %}</select></div>
+<div class="volver-bar">
+  <a class="btn-volver" href="/causas">
+    <svg class="ico-svg sm" viewBox="0 0 24 24" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+    Volver a Causas
+  </a>
 </div>
-<button class="btn">Validar y registrar</button> <a class="btn sec" href="/causas">Cancelar</a>
+
+<div class="page-head">
+  <div>
+    <h1>Registrar nueva causa</h1>
+    <p class="subtitulo">Complete los datos del expediente en 3 pasos sencillos. Al guardar, la causa quedará registrada y lista para cargar sus escritos y actuaciones.</p>
+  </div>
+</div>
+
+<form method="post" action="/causas" novalidate data-validar-es>
+  <!-- Paso 1 -->
+  <section class="form-card">
+    <div class="form-card-head">
+      <span class="form-step-num" aria-hidden="true">1</span>
+      <div>
+        <h2>Identificación del expediente</h2>
+        <p>Número único del tribunal, fecha de entrada y etapa procesal inicial.</p>
+      </div>
+    </div>
+    <div class="form-card-body">
+      <div class="rejilla r3">
+        <div class="campo">
+          <label>N.º de expediente <span class="tag-ob">Obligatorio</span></label>
+          <input class="mono" name="numero_expediente" value="{{ d.numero_expediente or '' }}" placeholder="AP11-V-2026-000842" required data-msg-req="Escriba el número de expediente.">
+          <div class="ayuda" style="margin-top:4px">Formato del tribunal; debe ser único.</div>
+        </div>
+        <div class="campo">
+          <label>Fecha de ingreso <span class="tag-ob">Obligatorio</span></label>
+          <input type="date" name="fecha_ingreso" value="{{ d.fecha_ingreso or '' }}" required data-msg-req="Seleccione la fecha de ingreso de la causa.">
+        </div>
+        <div class="campo">
+          <label>Estado procesal <span class="tag-op">Opcional</span></label>
+          <select name="estado_procesal">{% for m in ESTADOS %}<option {{ 'selected' if m==d.estado_procesal }}>{{ m }}</option>{% endfor %}</select>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Paso 2 -->
+  <section class="form-card">
+    <div class="form-card-head">
+      <span class="form-step-num" aria-hidden="true">2</span>
+      <div>
+        <h2>Partes y clasificación</h2>
+        <p>Datos del demandante, demandado, materia y tipo de procedimiento.</p>
+      </div>
+    </div>
+    <div class="form-card-body">
+      <div class="rejilla r2">
+        <div class="campo">
+          <label>Demandante <span class="tag-ob">Obligatorio</span></label>
+          <input name="demandante" value="{{ d.demandante or '' }}" placeholder="Nombre o razón social" required data-msg-req="Indique el nombre del demandante.">
+        </div>
+        <div class="campo">
+          <label>Demandado <span class="tag-ob">Obligatorio</span></label>
+          <input name="demandado" value="{{ d.demandado or '' }}" placeholder="Nombre o razón social" required data-msg-req="Indique el nombre del demandado.">
+        </div>
+        <div class="campo">
+          <label>Materia <span class="tag-ob">Obligatorio</span></label>
+          <select name="materia" required data-msg-req="Seleccione la materia de la causa."><option value="">Seleccione una materia…</option>{% for m in MATERIAS %}<option {{ 'selected' if m==d.materia }}>{{ m }}</option>{% endfor %}</select>
+        </div>
+        <div class="campo">
+          <label>Procedimiento <span class="tag-ob">Obligatorio</span></label>
+          <select name="procedimiento" required data-msg-req="Seleccione el tipo de procedimiento."><option value="">Seleccione un procedimiento…</option>{% for m in PROCEDIMIENTOS %}<option {{ 'selected' if m==d.procedimiento }}>{{ m }}</option>{% endfor %}</select>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Paso 3 -->
+  <section class="form-card">
+    <div class="form-card-head">
+      <span class="form-step-num" aria-hidden="true">3</span>
+      <div>
+        <h2>Seguimiento, oficios y vencimiento</h2>
+        <p>Programación de próxima actuación, responsable asignado y control de oficios.</p>
+      </div>
+    </div>
+    <div class="form-card-body">
+      <div class="rejilla r2">
+        <div class="campo">
+          <label>Fecha de vencimiento <span class="tag-op">Opcional</span></label>
+          <input type="date" name="fecha_vencimiento" value="{{ d.fecha_vencimiento or '' }}">
+        </div>
+        <div class="campo">
+          <label>Tipo de evento <span class="tag-op">Obligatorio si hay fecha</span></label>
+          <select name="tipo_evento"><option value="">Seleccione…</option>{% for m in TIPOS_EVENTO %}<option {{ 'selected' if m==d.tipo_evento }}>{{ m }}</option>{% endfor %}</select>
+          <div class="ayuda" style="margin-top:4px">Si colocó una fecha de vencimiento, indique qué evento corresponde.</div>
+        </div>
+        <div class="campo">
+          <label>Responsable <span class="tag-op">Opcional</span></label>
+          <select name="responsable">{% for m in RESPONSABLES %}<option {{ 'selected' if m==d.responsable }}>{{ m }}</option>{% endfor %}</select>
+        </div>
+        <div class="campo">
+          <label>Estado de oficio <span class="tag-op">Opcional</span></label>
+          <select name="estado_oficio">{% for m in ESTADOS_OFICIO %}<option {{ 'selected' if m==(d.estado_oficio or 'Sin oficios') }}>{{ m }}</option>{% endfor %}</select>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="form-actions-bar">
+    <button class="btn" type="submit" style="padding:11px 22px;font-size:0.98rem">Validar y registrar causa</button>
+    <a class="btn sec" href="/causas" style="padding:11px 18px">Cancelar</a>
+    <span class="ayuda" style="margin-left:auto">Complete todos los campos marcados como <strong>Obligatorio</strong>.</span>
+  </div>
 </form>
 {% endblock %}

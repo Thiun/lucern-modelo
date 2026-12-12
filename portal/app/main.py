@@ -95,7 +95,14 @@ def login(req: Request, usuario_: str = Form(..., alias="usuario"), clave: str =
     if not u:
         db.bitacora("Inicio de sesión fallido", "Portal", usuario_, detalle={}, resultado="RECHAZADO")
         return volver(req, "/login", errores=["Usuario o contraseña incorrectos."])
-    req.session["u"] = {"usuario": u["usuario"], "nombre": u["nombre"], "rol": u["rol"]}
+    req.session["u"] = {
+        "usuario": u["usuario"],
+        "nombre": u["nombre"],
+        "primer_nombre": u.get("primer_nombre") or u["nombre"],
+        "correo": u.get("correo") or "",
+        "rol": u["rol"],
+    }
+    req.session["bienvenida"] = True
     estado = {}
     for nombre, fn in [("AppFlowy", lambda: s.af.sesion()), ("OpenContracts", lambda: s.oc.token())]:
         try:
@@ -142,12 +149,24 @@ def sso_opencontracts(req: Request, destino: str = "/corpuses"):
 # ----------------------------- inicio -----------------------------
 @app.get("/", response_class=HTMLResponse)
 def inicio(req: Request):
+    u_ses = usuario(req)
+    perfil = db.obtener_usuario(u_ses["usuario"]) if u_ses else None
+    if perfil:
+        req.session["u"] = {
+            "usuario": perfil["usuario"],
+            "nombre": perfil["nombre"],
+            "primer_nombre": perfil.get("primer_nombre") or perfil["nombre"],
+            "correo": perfil.get("correo") or "",
+            "rol": perfil["rol"],
+        }
     causas = db.q("SELECT c.*, m.estado_sync FROM causas c LEFT JOIN mapeo_ids m ON m.causa_id=c.id ORDER BY fecha_vencimiento NULLS LAST")
     proximas = [c for c in causas if c["fecha_vencimiento"] and c["fecha_vencimiento"] >= date.today()][:6]
     pendientes = db.q1("SELECT count(*) n FROM hallazgos WHERE decision='PENDIENTE'")["n"]
     sync = db.config_get("ultima_sync")
     ult = db.q("SELECT * FROM bitacora ORDER BY id DESC LIMIT 8")
-    return render(req, "inicio.html", causas=causas, proximas=proximas, pendientes=pendientes, sync=sync, ultimos=ult)
+    bienvenida = req.session.pop("bienvenida", False)
+    return render(req, "inicio.html", causas=causas, proximas=proximas, pendientes=pendientes, sync=sync, ultimos=ult,
+                  bienvenida=bienvenida, perfil=perfil)
 
 
 @app.get("/api/salud")
@@ -368,3 +387,84 @@ def bitacora(req: Request, causa: str = ""):
 def integracion(req: Request):
     mapeo = db.q("SELECT c.numero_expediente, m.* FROM mapeo_ids m JOIN causas c ON c.id=m.causa_id ORDER BY c.numero_expediente")
     return render(req, "integracion.html", mapeo=mapeo, k=db.config_get("integracion") or {}, sync=db.config_get("ultima_sync"))
+
+
+# ----------------------------- configuracion y usuarios -----------------------------
+@app.get("/configuracion", response_class=HTMLResponse)
+def configuracion(req: Request):
+    u = usuario(req)
+    perfil = db.obtener_usuario(u["usuario"])
+    usuarios_lista = db.listar_usuarios() if u["rol"] == "JUEZ" else []
+    return render(req, "configuracion.html", perfil=perfil, usuarios_lista=usuarios_lista)
+
+
+@app.post("/configuracion/perfil")
+def configuracion_perfil(
+    req: Request,
+    primer_nombre: str = Form(...),
+    segundo_nombre: str = Form(""),
+    primer_apellido: str = Form(...),
+    segundo_apellido: str = Form(""),
+    correo: str = Form(...),
+):
+    u = usuario(req)
+    errores = []
+    if not primer_nombre.strip():
+        errores.append("El primer nombre es obligatorio.")
+    if not primer_apellido.strip():
+        errores.append("El primer apellido es obligatorio.")
+    if "@" not in correo or "." not in correo.split("@")[-1]:
+        errores.append("Ingrese un correo electrónico válido.")
+    if errores:
+        return volver(req, "/configuracion", errores=errores)
+    act = db.actualizar_perfil(u["usuario"], primer_nombre, segundo_nombre, primer_apellido, segundo_apellido, correo)
+    req.session["u"] = {
+        "usuario": act["usuario"],
+        "nombre": act["nombre"],
+        "primer_nombre": act["primer_nombre"],
+        "correo": act["correo"],
+        "rol": act["rol"],
+    }
+    db.bitacora("Actualización de perfil de usuario", "Portal", u["usuario"], u["rol"], detalle={"correo": act["correo"]})
+    return volver(req, "/configuracion", aviso="Datos personales actualizados correctamente.")
+
+
+@app.post("/configuracion/clave")
+def configuracion_clave(
+    req: Request,
+    clave_actual: str = Form(...),
+    clave_nueva: str = Form(...),
+    clave_confirmar: str = Form(...),
+):
+    u = usuario(req)
+    if clave_nueva != clave_confirmar:
+        return volver(req, "/configuracion", errores=["La nueva contraseña y su confirmación no coinciden."])
+    err = db.cambiar_clave(u["usuario"], clave_actual, clave_nueva)
+    if err:
+        return volver(req, "/configuracion", errores=[err])
+    db.bitacora("Cambio de contraseña", "Portal", u["usuario"], u["rol"])
+    return volver(req, "/configuracion", aviso="Contraseña actualizada correctamente.")
+
+
+@app.post("/configuracion/usuarios")
+def configuracion_crear_usuario(
+    req: Request,
+    nuevo_usuario: str = Form(...),
+    primer_nombre: str = Form(...),
+    segundo_nombre: str = Form(""),
+    primer_apellido: str = Form(...),
+    segundo_apellido: str = Form(""),
+    correo: str = Form(...),
+    rol: str = Form(...),
+    clave: str = Form(...),
+):
+    u = usuario(req)
+    if u["rol"] != "JUEZ":
+        return volver(req, "/configuracion", errores=["Solo el juez puede crear nuevos usuarios del despacho."])
+    if not nuevo_usuario.strip() or not primer_nombre.strip() or not primer_apellido.strip() or "@" not in correo:
+        return volver(req, "/configuracion", errores=["Complete todos los campos obligatorios con datos válidos."])
+    err = db.crear_usuario(nuevo_usuario, primer_nombre, segundo_nombre, primer_apellido, segundo_apellido, correo, rol, clave)
+    if err:
+        return volver(req, "/configuracion", errores=[err])
+    db.bitacora("Registro de usuario del despacho", "Portal", u["usuario"], u["rol"], detalle={"nuevo_usuario": nuevo_usuario.strip().lower(), "rol": rol})
+    return volver(req, "/configuracion", aviso=f"Usuario «{nuevo_usuario.strip().lower()}» creado correctamente.")

@@ -1,9 +1,57 @@
 {% extends "base.html" %}{% block titulo %}Bitácora{% endblock %}
 {% block contenido %}
-<h1>Bitácora de auditoría {% if causa %}· {{ causa }}{% endif %}</h1>
-<p class="ayuda">Registro inalterable de cada acción del portal: quién, cuándo, en qué sistema y con qué resultado.</p>
-<div class="tarjeta"><table class="bit"><tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Sistema</th><th>Causa</th><th>Detalle</th><th>Resultado</th></tr>
-{% for b in filas %}<tr><td>{{ b.fecha|fechahora }}</td><td>{{ b.usuario or '' }}<br><span class="ayuda">{{ b.rol or '' }}</span></td><td>{{ b.accion }}</td><td>{{ b.sistema }}</td><td>{{ b.causa or '' }}</td>
-<td><pre class="det">{{ b.detalle|json if b.detalle else '' }}</pre></td><td><span class="etq {{ 'ok' if b.resultado=='OK' else 'alerta' if b.resultado=='ALERTA' else 'mal' }}">{{ b.resultado }}</span></td></tr>{% endfor %}
-</table></div>
+<div class="page-head">
+  <div>
+    <h1>Bitácora de auditoría {% if causa %}· <span class="mono">{{ causa }}</span>{% endif %}</h1>
+    <p class="subtitulo">Registro inalterable de cada acción del portal: quién, cuándo, en qué sistema y con qué resultado.</p>
+  </div>
+  {% if causa %}<a class="btn sec" href="/bitacora">Ver bitácora general</a>{% endif %}
+</div>
+
+<div class="tarjeta" style="padding:16px 20px">
+  <div class="buscador-wrap" style="max-width:480px">
+    <label for="buscador-bit">Búsqueda rápida en la bitácora</label>
+    <div style="position:relative">
+      <svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input id="buscador-bit" type="search" placeholder="Filtrar por usuario, acción, expediente o resultado…">
+    </div>
+  </div>
+</div>
+
+<div class="tarjeta" style="padding:0;overflow:hidden">
+  <div class="tabla-wrap">
+    <table class="bit" id="tabla-bit">
+      <thead>
+        <tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Sistema</th><th>Causa</th><th>Detalle</th><th>Resultado</th></tr>
+      </thead>
+      <tbody>
+      {% for b in filas %}
+        <tr data-filtro="{{ ((b.usuario or '') ~ ' ' ~ (b.rol or '') ~ ' ' ~ (b.accion or '') ~ ' ' ~ (b.sistema or '') ~ ' ' ~ (b.causa or '') ~ ' ' ~ (b.resultado or ''))|lower }}">
+          <td class="mono" style="white-space:nowrap;font-size:0.82rem">{{ b.fecha|fechahora }}</td>
+          <td><strong>{{ b.usuario or '—' }}</strong><br><span class="ayuda">{{ b.rol or '' }}</span></td>
+          <td>{{ b.accion }}</td>
+          <td><span class="etq">{{ b.sistema }}</span></td>
+          <td class="mono" style="font-size:0.84rem">{{ b.causa or '—' }}</td>
+          <td>{% if b.detalle %}<pre class="det">{{ b.detalle|json }}</pre>{% else %}<span class="ayuda">—</span>{% endif %}</td>
+          <td><span class="etq {{ 'ok' if b.resultado=='OK' else 'alerta' if b.resultado=='ALERTA' else 'mal' }}">{{ b.resultado }}</span></td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="vacio">No hay registros en la bitácora.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const bBit = document.getElementById('buscador-bit');
+if (bBit) {
+  bBit.addEventListener('input', () => {
+    const q = bBit.value.trim().toLowerCase();
+    document.querySelectorAll('#tabla-bit tbody tr[data-filtro]').forEach(tr => {
+      tr.style.display = !q || tr.dataset.filtro.includes(q) ? '' : 'none';
+    });
+  });
+}
+</script>
 {% endblock %}

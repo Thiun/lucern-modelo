@@ -1,31 +1,421 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{% block titulo %}Lucern{% endblock %} · Portal Único</title>
-<link rel="icon" href="/static/logo.svg"><link rel="stylesheet" href="/static/lucern.css"></head>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{% block titulo %}Lucern{% endblock %} · Portal Único</title>
+  <link rel="icon" type="image/svg+xml" href="/static/logo.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>try{if(localStorage.getItem('lucern-tema')==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}</script>
+  <link rel="stylesheet" href="/static/lucern.css">
+</head>
 <body>
+<a class="skip-link" href="#contenido-principal">Saltar al contenido principal</a>
 <header class="barra">
-  <a class="marca" href="/"><img src="/static/logo.svg" alt=""><div><b>LUCERN</b><small>Portal Único del despacho judicial</small></div></a>
-  <nav class="menu">
-    <a href="/" class="{{ 'activo' if request.url.path=='/' }}">Inicio</a>
-    <a href="/causas" class="{{ 'activo' if request.url.path.startswith('/causas') and request.url.path!='/causas/nueva' }}">Causas</a>
-    {% if u.rol != 'EQUIPO' %}<a href="/causas/nueva" class="{{ 'activo' if request.url.path=='/causas/nueva' }}">Registrar causa</a>{% endif %}
-    <a href="/sso/appflowy" target="_blank">AppFlowy ↗</a>
-    <a href="/sso/opencontracts" target="_blank">OpenContracts ↗</a>
-    <a href="/bitacora" class="{{ 'activo' if request.url.path=='/bitacora' }}">Bitácora</a>
-    <a href="/integracion" class="{{ 'activo' if request.url.path=='/integracion' }}">Integración</a>
-  </nav>
-  <div class="estado-sistemas" id="salud" title="Estado de las aplicaciones integradas">
-    <span><i class="punto" id="s-appflowy"></i>AppFlowy</span><span><i class="punto" id="s-opencontracts"></i>OpenContracts</span><span><i class="punto" id="s-bd_puente"></i>BD puente</span>
+  <div class="barra-top">
+    <div class="barra-inner">
+      <a class="marca" href="/">
+        <img src="/static/logo.svg" alt="Lucern">
+        <span class="wordmark">
+          <span class="wordmark-title"><span class="lu">LU</span><span class="cern">CERN</span></span>
+          <span class="wordmark-sub">Portal Único del despacho judicial</span>
+        </span>
+      </a>
+
+      <div class="barra-acciones">
+        <div class="salud-wrap" id="salud">
+          <button type="button" class="salud-btn" aria-label="Estado de los sistemas integrados">
+            <i class="punto" id="s-global"></i>
+            <span id="s-texto">Sistemas</span>
+          </button>
+          <div class="salud-popover" role="status">
+            <div class="salud-popover-titulo">Servicios integrados</div>
+            <div class="salud-item"><span>AppFlowy Cloud</span><i class="punto" id="s-appflowy"></i></div>
+            <div class="salud-item"><span>OpenContracts</span><i class="punto" id="s-opencontracts"></i></div>
+            <div class="salud-item"><span>Base de datos puente</span><i class="punto" id="s-bd_puente"></i></div>
+          </div>
+        </div>
+
+        <button type="button" class="tema-btn" id="btn-tema" aria-pressed="false" title="Cambiar entre modo claro y modo oscuro">
+          <svg class="ico-svg" id="ico-tema" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <span id="lbl-tema">Oscuro</span>
+        </button>
+
+        <div class="usuario-box">
+          <a href="/configuracion" class="usuario-link" title="Ir a configuración de perfil">
+            {% set _partes = u.nombre.split() %}
+            <span class="usuario-avatar" aria-hidden="true">{{ (_partes[0][0] ~ (_partes[1][0] if _partes|length > 1 else ''))|upper }}</span>
+            <span class="usuario-info">
+              <span class="usuario-nombre">{{ u.nombre }}</span>
+              <span class="usuario-rol">{{ {'JUEZ':'Juez','SECRETARIA':'Secretaría','EQUIPO':'Equipo del despacho'}[u.rol] }}</span>
+            </span>
+          </a>
+          <a class="salir-btn" href="/salir" title="Cerrar sesión">
+            <svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            <span>Cerrar sesión</span>
+          </a>
+        </div>
+      </div>
+    </div>
   </div>
-  <div class="usuario"><b>{{ u.nombre }}</b><br>{{ {'JUEZ':'Juez','SECRETARIA':'Secretaría','EQUIPO':'Equipo del despacho'}[u.rol] }} · <a href="/salir" style="color:#fcd34d">Salir</a></div>
+
+  <div class="barra-nav">
+    <nav class="menu" aria-label="Navegación principal">
+      <a href="/" class="{{ 'activo' if request.url.path=='/' }}">
+        <svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        Inicio
+      </a>
+      <a href="/causas" class="{{ 'activo' if request.url.path.startswith('/causas') and request.url.path!='/causas/nueva' }}">
+        <svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        Causas
+      </a>
+      {% if u.rol != 'EQUIPO' %}
+      <a href="/causas/nueva" class="{{ 'activo' if request.url.path=='/causas/nueva' }}">
+        <svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+        Registrar causa
+      </a>
+      {% endif %}
+      <a href="/bitacora" class="{{ 'activo' if request.url.path=='/bitacora' }}">
+        <svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        Bitácora
+      </a>
+      <a href="/integracion" class="{{ 'activo' if request.url.path=='/integracion' }}">
+        <svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+        Integración
+      </a>
+      <a href="/configuracion" class="{{ 'activo' if request.url.path=='/configuracion' }}">
+        <svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        Configuración
+      </a>
+    </nav>
+  </div>
 </header>
-<div class="franja"></div>
-<main>
-{% if aviso %}<div class="aviso">✔ {{ aviso }}</div>{% endif %}
-{% if errores %}<div class="errores"><b>Revise lo siguiente:</b><ul>{% for e in errores %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
-{% block contenido %}{% endblock %}
+
+<main id="contenido-principal" tabindex="-1">
+  {% if aviso %}
+  <div class="aviso" role="status">
+    <svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+    <div>{{ aviso }}</div>
+  </div>
+  {% endif %}
+
+  {% if errores %}
+  <div class="errores" role="alert">
+    <svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+    <div>
+      <strong>Revise lo siguiente:</strong>
+      <ul>{% for e in errores %}<li>{{ e }}</li>{% endfor %}</ul>
+    </div>
+  </div>
+  {% endif %}
+
+  {% block contenido %}{% endblock %}
 </main>
+
 <script>
-fetch('/api/salud').then(r=>r.json()).then(d=>{for(const k in d){const el=document.getElementById('s-'+k); if(el) el.classList.add(d[k]?'ok':'mal');}});
+// Modo claro / oscuro persistente
+(function () {
+  const btn = document.getElementById('btn-tema');
+  const lbl = document.getElementById('lbl-tema');
+  const ico = document.getElementById('ico-tema');
+  const luna = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+  const sol = '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>';
+  function syncTema() {
+    const oscuro = document.documentElement.getAttribute('data-theme') === 'dark';
+    if (lbl) lbl.textContent = oscuro ? 'Claro' : 'Oscuro';
+    if (ico) ico.innerHTML = oscuro ? sol : luna;
+    if (btn) btn.setAttribute('aria-pressed', oscuro ? 'true' : 'false');
+  }
+  syncTema();
+  if (btn) {
+    btn.addEventListener('click', () => {
+      const oscuro = document.documentElement.getAttribute('data-theme') === 'dark';
+      if (oscuro) {
+        document.documentElement.removeAttribute('data-theme');
+        try { localStorage.setItem('lucern-tema', 'light'); } catch {}
+      } else {
+        document.documentElement.setAttribute('data-theme', 'dark');
+        try { localStorage.setItem('lucern-tema', 'dark'); } catch {}
+      }
+      syncTema();
+    });
+  }
+})();
+
+fetch('/api/salud').then(r => r.json()).then(d => {
+  let todosOk = true;
+  for (const k of ['appflowy', 'opencontracts', 'bd_puente']) {
+    const el = document.getElementById('s-' + k);
+    if (el) el.classList.add(d[k] ? 'ok' : 'mal');
+    if (!d[k]) todosOk = false;
+  }
+  const g = document.getElementById('s-global');
+  const t = document.getElementById('s-texto');
+  if (g) g.classList.add(todosOk ? 'ok' : 'mal');
+  if (t) t.textContent = todosOk ? 'En línea' : 'Revisar';
+}).catch(() => {
+  const g = document.getElementById('s-global');
+  if (g) g.classList.add('mal');
+});
+
+// Selector de fecha propio 100% en español (DD/MM/AAAA) para todos los input[type="date"]
+(function () {
+  const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+  const DIAS = ['Lu','Ma','Mi','Ju','Vi','Sá','Do'];
+  let abierto = null;
+
+  const isoADmy = (iso) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+  };
+  const dmyAIso = (dmy) => {
+    const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(dmy || '').trim());
+    if (!m) return '';
+    const d = +m[1], mo = +m[2], y = +m[3];
+    const dt = new Date(y, mo - 1, d);
+    if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return '';
+    return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  };
+
+  document.querySelectorAll('input[type="date"]').forEach(orig => {
+    const wrap = document.createElement('div');
+    wrap.className = 'dp-wrap';
+    orig.parentNode.insertBefore(wrap, orig);
+
+    // Mantener input oculto con el formato ISO YYYY-MM-DD que espera el backend
+    orig.type = 'hidden';
+    const eraReq = orig.hasAttribute('required');
+    const msgReq = orig.dataset.msgReq || 'Seleccione una fecha.';
+    orig.removeAttribute('required');
+    wrap.appendChild(orig);
+
+    const box = document.createElement('div');
+    box.className = 'dp-input-box';
+    const vis = document.createElement('input');
+    vis.type = 'text';
+    vis.inputMode = 'numeric';
+    vis.maxLength = 10;
+    vis.className = 'dp-visible';
+    vis.placeholder = 'DD/MM/AAAA';
+    vis.autocomplete = 'off';
+    vis.value = isoADmy(orig.value);
+    if (eraReq) { vis.setAttribute('required', ''); vis.dataset.msgReq = msgReq; }
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'dp-trigger';
+    btn.setAttribute('aria-label', 'Abrir calendario');
+    btn.innerHTML = '<svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>';
+
+    box.appendChild(vis);
+    box.appendChild(btn);
+    wrap.appendChild(box);
+
+    const pop = document.createElement('div');
+    pop.className = 'dp-popover';
+    wrap.appendChild(pop);
+
+    const hoy = new Date();
+    const hoyIso = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
+    let vY = hoy.getFullYear(), vM = hoy.getMonth();
+
+    const syncViewFromOrig = () => {
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(orig.value || '');
+      if (m) { vY = +m[1]; vM = +m[2] - 1; }
+    };
+    syncViewFromOrig();
+
+    const setFecha = (iso) => {
+      orig.value = iso;
+      vis.value = isoADmy(iso);
+      vis.dispatchEvent(new Event('input', { bubbles: true }));
+      vis.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+
+    const renderPop = () => {
+      pop.innerHTML = '';
+      const head = document.createElement('div');
+      head.className = 'dp-head';
+
+      const prev = document.createElement('button');
+      prev.type = 'button'; prev.className = 'dp-nav-btn'; prev.textContent = '‹';
+      prev.setAttribute('aria-label', 'Mes anterior');
+      prev.onclick = (e) => { e.stopPropagation(); vM--; if (vM < 0) { vM = 11; vY--; } renderPop(); };
+
+      const sels = document.createElement('div');
+      sels.className = 'dp-head-selects';
+      const selM = document.createElement('select');
+      MESES.forEach((n, idx) => {
+        const o = document.createElement('option');
+        o.value = idx; o.textContent = n; if (idx === vM) o.selected = true;
+        selM.appendChild(o);
+      });
+      selM.onchange = (e) => { e.stopPropagation(); vM = +selM.value; renderPop(); };
+
+      const selY = document.createElement('select');
+      for (let y = hoy.getFullYear() - 5; y <= hoy.getFullYear() + 5; y++) {
+        const o = document.createElement('option');
+        o.value = y; o.textContent = y; if (y === vY) o.selected = true;
+        selY.appendChild(o);
+      }
+      selY.onchange = (e) => { e.stopPropagation(); vY = +selY.value; renderPop(); };
+      sels.appendChild(selM); sels.appendChild(selY);
+
+      const next = document.createElement('button');
+      next.type = 'button'; next.className = 'dp-nav-btn'; next.textContent = '›';
+      next.setAttribute('aria-label', 'Mes siguiente');
+      next.onclick = (e) => { e.stopPropagation(); vM++; if (vM > 11) { vM = 0; vY++; } renderPop(); };
+
+      head.appendChild(prev); head.appendChild(sels); head.appendChild(next);
+      pop.appendChild(head);
+
+      const dows = document.createElement('div');
+      dows.className = 'dp-dows';
+      DIAS.forEach(d => { const s = document.createElement('span'); s.textContent = d; dows.appendChild(s); });
+      pop.appendChild(dows);
+
+      const days = document.createElement('div');
+      days.className = 'dp-days';
+      const primero = new Date(vY, vM, 1);
+      const offset = (primero.getDay() + 6) % 7;
+      const total = 42;
+      for (let i = 0; i < total; i++) {
+        const dt = new Date(vY, vM, i - offset + 1);
+        const y = dt.getFullYear(), m = dt.getMonth(), d = dt.getDate();
+        const iso = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'dp-day' + (m !== vM ? ' fuera' : '') + (iso === hoyIso ? ' hoy' : '') + (iso === orig.value ? ' sel' : '');
+        b.textContent = d;
+        b.onclick = (e) => {
+          e.stopPropagation();
+          setFecha(iso);
+          pop.classList.remove('abierto');
+          abierto = null;
+        };
+        days.appendChild(b);
+      }
+      pop.appendChild(days);
+
+      const foot = document.createElement('div');
+      foot.className = 'dp-foot';
+      const bClear = document.createElement('button');
+      bClear.type = 'button'; bClear.className = 'dp-clear'; bClear.textContent = 'Borrar';
+      bClear.onclick = (e) => { e.stopPropagation(); setFecha(''); pop.classList.remove('abierto'); abierto = null; };
+      const bHoy = document.createElement('button');
+      bHoy.type = 'button'; bHoy.textContent = 'Hoy';
+      bHoy.onclick = (e) => { e.stopPropagation(); vY = hoy.getFullYear(); vM = hoy.getMonth(); setFecha(hoyIso); pop.classList.remove('abierto'); abierto = null; };
+      foot.appendChild(bClear); foot.appendChild(bHoy);
+      pop.appendChild(foot);
+    };
+
+    const abrir = (e) => {
+      e.stopPropagation();
+      if (abierto && abierto !== pop) abierto.classList.remove('abierto');
+      syncViewFromOrig();
+      renderPop();
+      pop.classList.toggle('abierto');
+      abierto = pop.classList.contains('abierto') ? pop : null;
+    };
+
+    btn.addEventListener('click', abrir);
+    vis.addEventListener('click', abrir);
+    // Tolerancia: bloquear letras y formatear automáticamente DD/MM/AAAA
+    vis.addEventListener('input', () => {
+      const dig = vis.value.replace(/\D/g, '').slice(0, 8);
+      let fmt = dig;
+      if (dig.length > 4) fmt = `${dig.slice(0, 2)}/${dig.slice(2, 4)}/${dig.slice(4)}`;
+      else if (dig.length > 2) fmt = `${dig.slice(0, 2)}/${dig.slice(2)}`;
+      if (vis.value !== fmt) vis.value = fmt;
+      orig.value = dmyAIso(fmt);
+    });
+    vis.addEventListener('blur', () => {
+      const v = vis.value.trim();
+      if (!v) { orig.value = ''; return; }
+      const iso = dmyAIso(v);
+      if (iso) { orig.value = iso; vis.value = isoADmy(iso); }
+      else { orig.value = ''; }
+    });
+    pop.addEventListener('click', e => e.stopPropagation());
+  });
+
+  document.addEventListener('click', () => {
+    if (abierto) { abierto.classList.remove('abierto'); abierto = null; }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && abierto) { abierto.classList.remove('abierto'); abierto = null; }
+  });
+})();
+
+// Confirmación para acciones críticas irreversibles (principio de Tolerancia)
+document.querySelectorAll('form[data-confirmar]').forEach(form => {
+  form.addEventListener('submit', (e) => {
+    if (!window.confirm(form.dataset.confirmar)) e.preventDefault();
+  });
+});
+
+// Validación clara en español para todos los formularios (evita mensajes en inglés del navegador)
+document.querySelectorAll('form[data-validar-es]').forEach(form => {
+  const limpiar = (el) => {
+    const wrap = el.closest('.campo') || el.parentElement;
+    if (!wrap) return;
+    wrap.classList.remove('campo-invalido');
+    const m = wrap.querySelector('.msg-error');
+    if (m) m.remove();
+  };
+  const marcarError = (el, texto) => {
+    const wrap = el.closest('.campo') || el.parentElement;
+    if (!wrap) return;
+    wrap.classList.add('campo-invalido');
+    const msg = document.createElement('div');
+    msg.className = 'msg-error';
+    msg.setAttribute('role', 'alert');
+    msg.textContent = texto;
+    wrap.appendChild(msg);
+  };
+  form.querySelectorAll('input, select, textarea').forEach(el => {
+    el.addEventListener('input', () => limpiar(el));
+    el.addEventListener('change', () => limpiar(el));
+  });
+  form.addEventListener('submit', (e) => {
+    let primero = null;
+    form.querySelectorAll('[required]').forEach(el => {
+      limpiar(el);
+      const vacio = el.type === 'file' ? (!el.files || el.files.length === 0) : !String(el.value || '').trim();
+      if (vacio) {
+        marcarError(el, el.dataset.msgReq || 'Este campo es obligatorio. Por favor complételo.');
+        if (!primero) primero = el;
+      }
+    });
+    // Validar fechas escritas a mano (no vacías pero inválidas o incompletas)
+    form.querySelectorAll('input.dp-visible').forEach(vis => {
+      const txt = vis.value.trim();
+      const hidden = vis.closest('.dp-wrap')?.querySelector('input[type="hidden"]');
+      if (txt && hidden && !hidden.value) {
+        limpiar(vis);
+        marcarError(vis, 'Ingrese una fecha válida en formato DD/MM/AAAA o selecciónela en el calendario.');
+        if (!primero) primero = vis;
+      }
+    });
+    // Regla de negocio: si hay fecha de vencimiento, exigir tipo de evento antes de enviar
+    const fVenc = form.querySelector('input[name="fecha_vencimiento"]');
+    const tEv = form.querySelector('select[name="tipo_evento"]');
+    if (fVenc && tEv) {
+      limpiar(tEv);
+      if (String(fVenc.value || '').trim() && !String(tEv.value || '').trim()) {
+        marcarError(tEv, 'Indique el tipo de evento correspondiente a la fecha de vencimiento.');
+        if (!primero) primero = tEv;
+      }
+    }
+    if (primero) {
+      e.preventDefault();
+      primero.focus({ preventScroll: false });
+      primero.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  });
+});
 </script>
-</body></html>
+</body>
+</html>
