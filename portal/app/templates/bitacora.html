@@ -3,17 +3,24 @@
 <div class="page-head">
   <div>
     <h1>Bitácora de auditoría {% if causa %}· <span class="mono">{{ causa }}</span>{% endif %}</h1>
-    <p class="subtitulo">Registro inalterable de cada acción del portal: quién, cuándo, en qué sistema y con qué resultado.</p>
+    <p class="subtitulo">Registro de actuaciones y trazabilidad del despacho: quién realizó cada acción, cuándo y con qué resultado.</p>
   </div>
-  {% if causa %}<a class="btn sec" href="/bitacora">Ver bitácora general</a>{% endif %}
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    {% if causa %}<a class="btn sec pq" href="/bitacora">Ver auditoría general</a>{% endif %}
+    {% if tecnico %}
+      <a class="btn sec pq" href="/bitacora{% if causa %}?causa={{ causa }}{% endif %}">Solo actuaciones del despacho</a>
+    {% else %}
+      <a class="btn sec pq" href="/bitacora?{% if causa %}causa={{ causa }}&{% endif %}tecnico=1">Incluir eventos técnicos</a>
+    {% endif %}
+  </div>
 </div>
 
 <div class="tarjeta" style="padding:16px 20px">
   <div class="buscador-wrap" style="max-width:480px">
-    <label for="buscador-bit">Búsqueda rápida en la bitácora</label>
+    <label for="buscador-bit">Búsqueda rápida en la auditoría</label>
     <div style="position:relative">
       <svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-      <input id="buscador-bit" type="search" placeholder="Filtrar por usuario, acción, expediente o resultado…">
+      <input id="buscador-bit" type="search" placeholder="Filtrar por usuario, actuación, expediente o resultado…">
     </div>
   </div>
 </div>
@@ -22,21 +29,22 @@
   <div class="tabla-wrap">
     <table class="bit" id="tabla-bit">
       <thead>
-        <tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Sistema</th><th>Causa</th><th>Detalle</th><th>Resultado</th></tr>
+        <tr><th>Fecha</th><th>Usuario</th><th>Actuación</th><th>Causa</th><th>Resumen</th><th>Resultado</th></tr>
       </thead>
       <tbody>
       {% for b in filas %}
-        <tr data-filtro="{{ ((b.usuario or '') ~ ' ' ~ (b.rol or '') ~ ' ' ~ (b.accion or '') ~ ' ' ~ (b.sistema or '') ~ ' ' ~ (b.causa or '') ~ ' ' ~ (b.resultado or ''))|lower }}">
+        {% set rol_lbl = {'JUEZ':'Juez','SECRETARIA':'Secretaría','EQUIPO':'Equipo del despacho'}.get(b.rol, b.rol or '') %}
+        {% set res_txt = b.detalle|detalle_humano %}
+        <tr data-filtro="{{ ((b.usuario or '') ~ ' ' ~ rol_lbl ~ ' ' ~ (b.accion or '') ~ ' ' ~ (b.causa or '') ~ ' ' ~ res_txt ~ ' ' ~ (b.resultado or ''))|lower }}">
           <td class="mono" style="white-space:nowrap;font-size:0.82rem">{{ b.fecha|fechahora }}</td>
-          <td><strong>{{ b.usuario or '—' }}</strong><br><span class="ayuda">{{ b.rol or '' }}</span></td>
+          <td><strong>{{ b.usuario or 'Sistema' }}</strong>{% if rol_lbl %}<br><span class="ayuda">{{ rol_lbl }}</span>{% endif %}</td>
           <td>{{ b.accion }}</td>
-          <td><span class="etq">{{ b.sistema }}</span></td>
-          <td class="mono" style="font-size:0.84rem">{{ b.causa or '—' }}</td>
-          <td>{% if b.detalle %}<pre class="det">{{ b.detalle|json }}</pre>{% else %}<span class="ayuda">—</span>{% endif %}</td>
+          <td class="mono" style="font-size:0.84rem">{% if b.causa %}<a class="exp-link" href="/causas/{{ b.causa }}">{{ b.causa }}</a>{% else %}—{% endif %}</td>
+          <td style="font-size:0.88rem;color:var(--ink-secondary)">{{ res_txt or '—' }}</td>
           <td><span class="etq {{ 'ok' if b.resultado=='OK' else 'alerta' if b.resultado=='ALERTA' else 'mal' }}">{{ b.resultado }}</span></td>
         </tr>
       {% else %}
-        <tr><td colspan="7" class="vacio">No hay registros en la bitácora.</td></tr>
+        <tr><td colspan="6" class="vacio">No hay registros en la auditoría.</td></tr>
       {% endfor %}
       </tbody>
     </table>

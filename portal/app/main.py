@@ -6,6 +6,7 @@ de AppFlowy Cloud (REST) y OpenContracts 3.1.1 (GraphQL).
 import base64
 import json
 import os
+import re
 import threading
 import time
 from datetime import date
@@ -14,6 +15,7 @@ from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup, escape
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import servicios as s
@@ -33,7 +35,118 @@ tpl.env.filters["dias"] = dias_de_despacho
 tpl.env.filters["usd"] = lambda v: "" if v is None else f"USD {float(v):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 tpl.env.filters["fecha"] = lambda v: v.strftime("%d/%m/%Y") if hasattr(v, "strftime") else (v or "")
 tpl.env.filters["fechahora"] = lambda v: v.astimezone().strftime("%d/%m/%Y %H:%M") if hasattr(v, "strftime") else (v or "")
+def _render_md_juridico(texto):
+    """Convierte Markdown básico de respuestas IA a HTML seguro y ajusta páginas base-0 a base-1."""
+    if not texto:
+        return Markup("")
+    s_txt = str(texto).replace("\r\n", "\n")
+    # Si el asistente devolvió páginas con índice 0 (p. ej. [p. 0]), convertir a numeración humana (pág. 1)
+    tiene_cero = bool(re.search(r"[\[(]\s*p(?:ág)?\.?\s*0\b", s_txt, flags=re.I))
+    if tiene_cero:
+        s_txt = re.sub(
+            r"([\[(]\s*)p(?:ág)?\.?\s*(\d+)(\s*[\])])",
+            lambda m: f"{m.group(1)}pág. {int(m.group(2)) + 1}{m.group(3)}",
+            s_txt,
+            flags=re.I,
+        )
+    else:
+        s_txt = re.sub(
+            r"([\[(]\s*)p\.?\s*(\d+)(\s*[\])])",
+            lambda m: f"{m.group(1)}pág. {m.group(2)}{m.group(3)}",
+            s_txt,
+            flags=re.I,
+        )
+
+    def _inline(linea):
+        h = str(escape(linea))
+        h = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", h)
+        h = re.sub(r"(?<!\*)\*(?!\s)(.+?)(?<!\s)\*(?!\*)", r"<em>\1</em>", h)
+        h = re.sub(r"`([^`]+)`", r"<code>\1</code>", h)
+        return h
+
+    out = []
+    en_ul = False
+    for raw in s_txt.split("\n"):
+        linea = raw.strip()
+        if not linea:
+            if en_ul:
+                out.append("</ul>")
+                en_ul = False
+            continue
+        m_li = re.match(r"^(?:[-*•]|\d+\.)\s+(.+)$", linea)
+        if m_li:
+            if not en_ul:
+                out.append("<ul>")
+                en_ul = True
+            out.append(f"<li>{_inline(m_li.group(1))}</li>")
+            continue
+        if en_ul:
+            out.append("</ul>")
+            en_ul = False
+        if linea.startswith(">"):
+            out.append(f'<blockquote class="cita-md">{_inline(linea.lstrip(">").strip())}</blockquote>')
+        elif re.match(r"^#{1,4}\s+", linea):
+            out.append(f'<p class="md-h"><strong>{_inline(re.sub(r"^#{1,4}\s+", "", linea))}</strong></p>')
+        else:
+            out.append(f"<p>{_inline(linea)}</p>")
+    if en_ul:
+        out.append("</ul>")
+    return Markup("\n".join(out))
+
+
+def _detalle_humano(det):
+    """Convierte el diccionario de detalle de bitácora en texto legible (sin JSON ni rutas internas)."""
+    if not isinstance(det, dict) or not det:
+        return ""
+    partes = []
+    if det.get("documento"):
+        partes.append(f"Documento: {det['documento']}")
+    if det.get("tarea"):
+        partes.append(f"Tarea: {det['tarea']}")
+    if det.get("criterio"):
+        partes.append(f"Criterio: {str(det['criterio'])[:110]}")
+    if det.get("texto"):
+        partes.append(str(det["texto"])[:110])
+    if det.get("comentario"):
+        partes.append(f"Comentario: {det['comentario']}")
+    if det.get("nuevas") is not None:
+        n = det["nuevas"]
+        partes.append(f"{n} hallazgo(s) sincronizado(s)")
+    if det.get("documentos") is not None and det.get("extract"):
+        partes.append(f"Extracción sobre {det['documentos']} escrito(s)")
+    if det.get("nuevo_usuario"):
+        partes.append(f"Usuario: {det['nuevo_usuario']}")
+    if det.get("correo"):
+        partes.append(f"Correo: {det['correo']}")
+    if det.get("despues") and isinstance(det["despues"], dict):
+        cambios = [f"{k.replace('_', ' ')}: {v}" for k, v in det["despues"].items() if v and str(v) != "None"]
+        if cambios:
+            partes.append(", ".join(cambios[:3]))
+    if det.get("errores") and isinstance(det["errores"], list):
+        partes.append("; ".join(str(e) for e in det["errores"][:2]))
+    if det.get("error"):
+        partes.append(f"Error: {str(det['error'])[:120]}")
+    return " · ".join(partes)
+
+
+_ACCIONES_TECNICAS = (
+    "Estructura de trabajo verificada",
+    "Acceso a AppFlowy",
+    "Acceso a OpenContracts",
+    "Corpus del expediente creado",
+    "Fila de la causa guardada",
+    "Sincronización automática",
+)
+
+
+def _es_evento_tecnico(ev):
+    acc = (ev.get("accion") or "").strip()
+    return any(acc.startswith(p) for p in _ACCIONES_TECNICAS)
+
+
 tpl.env.filters["json"] = lambda v: json.dumps(v, ensure_ascii=False, indent=1, default=str)
+tpl.env.filters["md_juridico"] = _render_md_juridico
+tpl.env.filters["detalle_humano"] = _detalle_humano
 
 
 @app.on_event("startup")
@@ -179,7 +292,7 @@ def inicio(req: Request):
     proximas = [c for c in causas if c["fecha_vencimiento"] and c["fecha_vencimiento"] >= date.today()][:6]
     pendientes = store.contar_hallazgos_pendientes()
     sync = store.ultima_sync
-    ult = store.listar_bitacora(limite=8)
+    ult = [e for e in store.listar_bitacora(limite=40) if not _es_evento_tecnico(e)][:8]
     bienvenida = req.session.pop("bienvenida", False)
     return render(req, "inicio.html", causas=causas, proximas=proximas, pendientes=pendientes, sync=sync, ultimos=ult,
                   bienvenida=bienvenida, perfil=perfil)
@@ -261,7 +374,7 @@ async def crear(req: Request):
     if errores:
         req.session["form"] = {k: v for k, v in form.items()}
         return volver(req, "/causas/nueva", errores=errores)
-    return volver(req, f"/causas/{causa['id']}", aviso=f"Causa {causa['numero_expediente']} registrada en AppFlowy y OpenContracts.")
+    return volver(req, f"/causas/{causa['id']}", aviso=f"Causa {causa['numero_expediente']} registrada correctamente.")
 
 
 @app.post("/causas/incorporar")
@@ -286,7 +399,7 @@ def detalle(req: Request, cid: str):
         borradores=s.listar_borradores(c),
         tareas=s.listar_tareas(c),
         hallazgos=store.listar_hallazgos(c["numero_expediente"]),
-        bit=store.listar_bitacora(causa=c["numero_expediente"], limite=25),
+        bit=[e for e in store.listar_bitacora(causa=c["numero_expediente"], limite=40) if not _es_evento_tecnico(e)][:25],
         ESTADOS=ESTADOS, RESPONSABLES=RESPONSABLES, TIPOS=TIPOS_ESCRITO, TIPOS_EVENTO=TIPOS_EVENTO,
         ESTADOS_OFICIO=ESTADOS_OFICIO, MODELOS=list(k["af_modelos"].keys()),
         url_af=AppFlowy.url_vista(c["af_workspace_id"], k["af_causas_view"], c["af_row_id"]) if c.get("af_row_id") else None,
@@ -305,14 +418,14 @@ async def estado(req: Request, cid: str):
          "estado_oficio": f.get("estado_oficio")},
         u["usuario"], u["rol"],
     )
-    return volver(req, f"/causas/{cid}", aviso=None if errores else "Estado actualizado en AppFlowy.", errores=errores or None)
+    return volver(req, f"/causas/{cid}", aviso=None if errores else "Estado y vencimiento actualizados correctamente.", errores=errores or None)
 
 
 @app.post("/causas/{cid}/documentos")
 async def documentos(req: Request, cid: str, tipo: str = Form(...), titulo: str = Form(...), archivo: UploadFile = File(...)):
     u = usuario(req)
     errores = s.subir_escrito(cid, tipo, titulo, archivo.filename, await archivo.read(), u["usuario"], u["rol"])
-    return volver(req, f"/causas/{cid}", aviso=None if errores else f"«{titulo}» enviado a OpenContracts e indexado como {tipo}.",
+    return volver(req, f"/causas/{cid}", aviso=None if errores else f"«{titulo}» cargado e indexado como {tipo}.",
                   errores=errores or None)
 
 
@@ -320,7 +433,7 @@ async def documentos(req: Request, cid: str, tipo: str = Form(...), titulo: str 
 def borrador(req: Request, cid: str, modelo: str = Form(...)):
     u = usuario(req)
     vid, errores = s.generar_borrador(cid, modelo, u["usuario"], u["rol"])
-    return volver(req, f"/causas/{cid}", aviso=None if errores else f"Borrador creado en AppFlowy a partir de «{modelo}».",
+    return volver(req, f"/causas/{cid}", aviso=None if errores else f"Borrador creado a partir de «{modelo}».",
                   errores=errores or None)
 
 
@@ -329,11 +442,11 @@ def tarea(req: Request, cid: str, titulo: str = Form(...), responsable: str = Fo
           directrices: str = Form(""), fecha_limite: str = Form("")):
     u = usuario(req)
     errores = s.asignar_tarea(cid, titulo, responsable, directrices, fecha_limite or None, u["usuario"], u["rol"])
-    return volver(req, f"/causas/{cid}", aviso=None if errores else "Tarea publicada en el tablero del despacho (AppFlowy).",
+    return volver(req, f"/causas/{cid}", aviso=None if errores else "Tarea publicada en el tablero del despacho.",
                   errores=errores or None)
 
 
-@app.post("/causas/{cid}/extraccion")
+@app.api_route("/causas/{cid}/extraccion", methods=["GET", "POST"])
 def extraccion(req: Request, cid: str):
     u = usuario(req)
     if u["rol"] != "JUEZ":
@@ -372,7 +485,7 @@ def decision(req: Request, hid: str, decision: str = Form(...), comentario: str 
         return volver(req, "/causas", errores=["El hallazgo indicado no existe."])
     errores = s.decidir_hallazgo(hid, decision, comentario, u["usuario"], u["rol"])
     return volver(req, f"/causas/{h['causa_id']}#hallazgos",
-                  aviso=None if errores else f"Decisión registrada ({decision.lower()}) y publicada en Discussions de OpenContracts.",
+                  aviso=None if errores else f"Decisión registrada ({decision.lower()}) en la bitácora del expediente.",
                   errores=errores or None)
 
 
@@ -382,16 +495,18 @@ def cerrar(req: Request, cid: str, criterio: str = Form("")):
     if u["rol"] != "JUEZ":
         return volver(req, f"/causas/{cid}", errores=["Solo el juez puede cerrar la causa."])
     errores = s.cerrar_causa(cid, criterio, u["usuario"], u["rol"])
-    return volver(req, f"/causas/{cid}", aviso=None if errores else "Causa cerrada: estado final enviado a AppFlowy y criterio resguardado.",
+    return volver(req, f"/causas/{cid}", aviso=None if errores else "Causa cerrada: sentencia publicada y criterio jurídico resguardado.",
                   errores=errores or None)
 
 
 # ----------------------------- auditoría e integración -----------------------------
 @app.get("/bitacora", response_class=HTMLResponse)
-def bitacora(req: Request, causa: str = ""):
+def bitacora(req: Request, causa: str = "", tecnico: int = 0):
     asegurar_listo()
     filas = store.listar_bitacora(causa=causa or None, limite=300)
-    return render(req, "bitacora.html", filas=filas, causa=causa)
+    if not tecnico:
+        filas = [e for e in filas if not _es_evento_tecnico(e)]
+    return render(req, "bitacora.html", filas=filas, causa=causa, tecnico=bool(tecnico))
 
 
 @app.get("/integracion", response_class=HTMLResponse)

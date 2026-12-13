@@ -32,8 +32,8 @@
           </button>
           <div class="salud-popover" role="status">
             <div class="salud-popover-titulo">Servicios integrados</div>
-            <div class="salud-item"><span>AppFlowy Cloud</span><i class="punto" id="s-appflowy"></i></div>
-            <div class="salud-item"><span>OpenContracts</span><i class="punto" id="s-opencontracts"></i></div>
+            <div class="salud-item"><span>Gestión del despacho</span><i class="punto" id="s-appflowy"></i></div>
+            <div class="salud-item"><span>Expediente digital</span><i class="punto" id="s-opencontracts"></i></div>
           </div>
         </div>
 
@@ -79,10 +79,6 @@
       <a href="/bitacora" class="{{ 'activo' if request.url.path=='/bitacora' }}">
         <svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
         Bitácora
-      </a>
-      <a href="/integracion" class="{{ 'activo' if request.url.path=='/integracion' }}">
-        <svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
-        Integración
       </a>
       <a href="/configuracion" class="{{ 'activo' if request.url.path=='/configuracion' }}">
         <svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -384,8 +380,9 @@ document.querySelectorAll('form[data-validar-es]').forEach(form => {
       limpiar(el);
       const vacio = el.type === 'file' ? (!el.files || el.files.length === 0) : !String(el.value || '').trim();
       if (vacio) {
-        marcarError(el, el.dataset.msgReq || 'Este campo es obligatorio. Por favor complételo.');
-        if (!primero) primero = el;
+        const target = el.type === 'file' ? (el.closest('.file-es') || el) : el;
+        marcarError(target, el.dataset.msgReq || 'Este campo es obligatorio. Por favor complételo.');
+        if (!primero) primero = el.type === 'file' ? (el.closest('.file-es')?.querySelector('.file-es-btn') || el) : el;
       }
     });
     // Validar fechas escritas a mano (no vacías pero inválidas o incompletas)
@@ -412,6 +409,44 @@ document.querySelectorAll('form[data-validar-es]').forEach(form => {
       e.preventDefault();
       primero.focus({ preventScroll: false });
       primero.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  });
+});
+
+// Selector de archivo 100% en español (reemplaza "Choose File / No file chosen")
+document.querySelectorAll('input[type="file"]').forEach(inp => {
+  if (inp.closest('.file-es')) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'file-es';
+  inp.parentNode.insertBefore(wrap, inp);
+  wrap.appendChild(inp);
+  inp.classList.add('file-es-input');
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'file-es-btn';
+  btn.innerHTML = '<svg class="ico-svg sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span>Seleccionar archivo</span>';
+
+  const lbl = document.createElement('span');
+  lbl.className = 'file-es-nombre';
+  lbl.textContent = 'Ningún archivo seleccionado';
+
+  wrap.appendChild(btn);
+  wrap.appendChild(lbl);
+
+  wrap.addEventListener('click', (e) => {
+    if (e.target !== inp) inp.click();
+  });
+  inp.addEventListener('change', () => {
+    if (inp.files && inp.files.length > 0) {
+      lbl.textContent = inp.files[0].name;
+      lbl.classList.add('con-archivo');
+      wrap.classList.remove('campo-invalido');
+      const err = wrap.parentElement?.querySelector('.campo-error-msg');
+      if (err) err.remove();
+    } else {
+      lbl.textContent = 'Ningún archivo seleccionado';
+      lbl.classList.remove('con-archivo');
     }
   });
 });

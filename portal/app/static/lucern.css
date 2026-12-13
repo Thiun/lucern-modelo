@@ -1833,3 +1833,73 @@ html[data-theme="dark"] .hallazgo.RECHAZADA { background: #261418; border-color:
 
 html[data-theme="dark"] .pass-toggle { background: #1f2b40; color: #e8eef7; border-color: #3d4c68; }
 html[data-theme="dark"] .caps-aviso { background: #382a0e; color: #fde047; border-color: #ca8a04; }
+
+/* Renderizado limpio de Markdown en Hallazgos IA */
+.md-body p { margin: 0 0 8px; line-height: 1.55; }
+.md-body p:last-child { margin-bottom: 0; }
+.md-body ul { margin: 6px 0 10px; padding-left: 20px; }
+.md-body li { margin-bottom: 4px; line-height: 1.5; }
+.md-body .cita-md {
+  margin: 8px 0;
+  padding: 8px 14px;
+  border-left: 3px solid var(--lu-navy-mid, #233f6b);
+  background: var(--surface-subtle, #f1f5f9);
+  border-radius: 0 8px 8px 0;
+  font-style: italic;
+}
+.md-body .md-h { margin-top: 10px; }
+
+/* Selector de archivo 100% en español */
+.file-es {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 6px 12px 6px 8px;
+  border: 1.5px solid var(--border-strong, #cbd5e1);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--surface, #ffffff);
+  cursor: pointer;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.file-es:hover { border-color: var(--lu-navy-mid, #233f6b); }
+.file-es:focus-within {
+  border-color: var(--lu-navy-mid, #233f6b);
+  box-shadow: 0 0 0 3px rgba(35, 63, 107, .16);
+}
+.file-es.campo-invalido { border-color: var(--danger, #b91c1c); }
+.file-es-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.file-es-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border: 1px solid var(--border-strong, #cbd5e1);
+  border-radius: 6px;
+  background: var(--surface-subtle, #f1f5f9);
+  color: var(--ink, #0f172a);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.file-es-btn:hover { background: var(--border, #e2e8f0); }
+.file-es-nombre {
+  font-size: 0.92rem;
+  color: var(--ink-muted, #64748b);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-es-nombre.con-archivo {
+  color: var(--ink, #0f172a);
+  font-weight: 600;
+}

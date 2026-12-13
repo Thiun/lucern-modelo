@@ -23,14 +23,14 @@
 
   <div class="causa-acciones">
     {% if url_af %}
-    <a class="btn sec pq" target="_blank" href="/sso/appflowy?destino={{ url_af[AF_PUBLIC|length:]|urlencode }}" title="Fila {{ c.af_row_id[:8] }} en AppFlowy">
-      AppFlowy
+    <a class="btn sec pq" target="_blank" href="/sso/appflowy?destino={{ url_af[AF_PUBLIC|length:]|urlencode }}" title="Abrir vista detallada de gestión del despacho">
+      Abrir gestión del despacho
       <svg class="ico-svg sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg>
     </a>
     {% endif %}
     {% if url_oc_path %}
-    <a class="btn lu pq" target="_blank" href="/sso/opencontracts?destino={{ url_oc_path|urlencode }}" title="Abrir expediente digital en OpenContracts">
-      OpenContracts
+    <a class="btn lu pq" target="_blank" href="/sso/opencontracts?destino={{ url_oc_path|urlencode }}" title="Abrir visor del expediente digital y asistente jurídico">
+      Abrir visor de expediente
       <svg class="ico-svg sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg>
     </a>
     {% endif %}
@@ -158,7 +158,7 @@
     <div class="tarjeta">
       <div class="tarjeta-head">
         <h2>Escritos del expediente</h2>
-        <span class="ayuda">Indexados en OpenContracts</span>
+        <span class="ayuda">Indexados en el expediente digital</span>
       </div>
       <div class="tabla-wrap">
         <table>
@@ -211,7 +211,7 @@
   <div class="rejilla r2">
     <div class="tarjeta">
       <h2>Borradores desde modelos</h2>
-      <p class="ayuda" style="margin-top:0">Crea un documento en AppFlowy a partir de las plantillas del repositorio del tribunal.</p>
+      <p class="ayuda" style="margin-top:0">Crea un borrador editable a partir de las plantillas aprobadas del repositorio del tribunal.</p>
       <form method="post" action="/causas/{{ c.id }}/borrador" class="linea">
         <div style="flex:1;min-width:200px">
           <label>Modelo base del repositorio</label>
@@ -279,68 +279,103 @@
 
 <!-- ── TAB 4: HALLAZGOS IA ──────────────────────────────────────────────── -->
 <section class="tab-panel" id="panel-hallazgos" role="tabpanel">
-  <div class="tarjeta" id="hallazgos">
-    <div class="tarjeta-head">
+  <div class="form-card" id="hallazgos">
+    <div class="form-card-head" style="justify-content:space-between;flex-wrap:wrap;gap:12px">
       <div>
         <h2>Hallazgos de la IA · Decisión del juez</h2>
-        <p class="ayuda" style="margin:4px 0 0">Las respuestas del asistente de OpenContracts llegan con sus fuentes citadas. Solo el juez aprueba o rechaza; cada decisión se registra en la bitácora y en Discussions.</p>
+        <p>Las respuestas del asistente jurídico llegan con sus fuentes citadas. Solo el juez aprueba o rechaza; cada decisión queda registrada en la bitácora del expediente.</p>
       </div>
     </div>
 
-    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:18px">
-      <form method="post" action="/causas/{{ c.id }}/hallazgos/importar">
-        <button class="btn" type="submit">Traer respuestas de OpenContracts</button>
-      </form>
-      {% if u.rol == 'JUEZ' %}
-      <form method="post" action="/causas/{{ c.id }}/extraccion" target="_blank">
-        <button class="btn sec" type="submit" title="Demandante, demandado, fecha de la demanda y pretensión principal">
-          {% if c.oc_extract_id %}Ver extracción de datos clave{% else %}Preparar extracción de datos clave{% endif %}
-        </button>
-      </form>
-      {% endif %}
-      <details class="desplegable">
-        <summary class="btn sec pq">Registrar hallazgo manual</summary>
-        <form method="post" action="/causas/{{ c.id }}/hallazgos/manual" class="tarjeta" style="margin-top:12px;margin-bottom:0;max-width:600px;background:var(--surface-subtle)" novalidate data-validar-es>
-          <div class="campo">
-            <label>Hallazgo <span class="tag-ob">Obligatorio</span></label>
-            <textarea name="texto" rows="3" required placeholder="Describa la inconsistencia o punto jurídico identificado…" data-msg-req="Escriba la descripción del hallazgo."></textarea>
-          </div>
-          <div class="campo">
-            <label>Cita (documento y página)</label>
-            <input name="fuente" placeholder="Ej. Borrador de sentencia · pág. 3">
-          </div>
-          <button class="btn" type="submit">Registrar hallazgo</button>
+    <div class="form-card-body" style="padding-bottom:24px">
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:18px;padding-bottom:16px;border-bottom:1px solid var(--border)">
+        <form method="post" action="/causas/{{ c.id }}/hallazgos/importar">
+          <button class="btn" type="submit">
+            <svg class="ico-svg sm" viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            Sincronizar hallazgos
+          </button>
         </form>
-      </details>
-    </div>
-
-    {% for h in hallazgos %}
-    <article class="hallazgo {{ h.decision }}">
-      <div class="hallazgo-head">
-        <span class="etq {{ 'ok' if h.decision=='APROBADA' else 'mal' if h.decision=='RECHAZADA' else 'alerta' }}">{{ h.decision }}</span>
-        <strong class="mono">#{{ h.id }}</strong>
-        {% if h.pregunta %}<span class="ayuda">Consulta: {{ h.pregunta }}</span>{% endif %}
+        {% if u.rol == 'JUEZ' %}
+        <form method="post" action="/causas/{{ c.id }}/extraccion" target="_blank">
+          <button class="btn sec" type="submit" title="Demandante, demandado, fecha de la demanda y pretensión principal">
+            <svg class="ico-svg sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+            {% if c.oc_extract_id %}Ver extracción de datos clave{% else %}Preparar extracción de datos clave{% endif %}
+          </button>
+        </form>
+        {% endif %}
+        <button type="button" class="btn sec" id="btn-toggle-manual" aria-expanded="false" aria-controls="form-hallazgo-manual" style="margin-left:auto">
+          <svg class="ico-svg sm" viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Registrar hallazgo manual
+        </button>
       </div>
-      <div class="r">{{ h.respuesta }}</div>
-      {% for f in h.fuentes %}
-      <div class="cita">{{ f.cita or f.text or f.rawText or f.raw_text or (f|json) }}{% if f.page is defined %} · <strong>pág. {{ f.page + 1 if f.page is number else f.page }}</strong>{% endif %}</div>
-      {% endfor %}
 
-      {% if h.decision=='PENDIENTE' and u.rol=='JUEZ' %}
-      <form method="post" action="/hallazgos/{{ h.id }}/decision" class="linea" style="margin-top:12px">
-        <div style="flex:1;min-width:220px"><input name="comentario" placeholder="Comentario del juez (opcional)"></div>
-        <button class="btn ok" name="decision" value="APROBADA" type="submit">Aprobar</button>
-        <button class="btn ro" name="decision" value="RECHAZADA" type="submit">Rechazar</button>
-      </form>
-      {% elif h.decision!='PENDIENTE' %}
-      <div class="ayuda" style="margin-top:10px">{{ h.decidido_por }} · <span class="mono">{{ h.decidido_en|fechahora }}</span>{% if h.comentario %} · «{{ h.comentario }}»{% endif %}</div>
-      {% endif %}
-    </article>
-    {% else %}
-    <div class="vacio">Sin hallazgos registrados todavía. Use «Traer respuestas de OpenContracts» o registre uno manualmente.</div>
-    {% endfor %}
+      <div id="form-hallazgo-manual" hidden style="margin-bottom:20px;padding:18px 20px;border:1.5px solid var(--border-strong);border-radius:var(--radius-sm);background:var(--surface-subtle)">
+        <h3 style="margin:0 0 12px;font-size:1rem">Nuevo hallazgo manual del despacho</h3>
+        <form method="post" action="/causas/{{ c.id }}/hallazgos/manual" novalidate data-validar-es>
+          <div class="rejilla r2" style="margin-bottom:14px">
+            <div class="campo" style="margin-bottom:0">
+              <label>Descripción del hallazgo <span class="tag-ob">Obligatorio</span></label>
+              <textarea name="texto" rows="3" required placeholder="Describa la inconsistencia o punto jurídico identificado…" data-msg-req="Escriba la descripción del hallazgo."></textarea>
+            </div>
+            <div class="campo" style="margin-bottom:0;display:flex;flex-direction:column;justify-content:space-between">
+              <div>
+                <label>Cita de respaldo <span class="tag-op">Opcional</span></label>
+                <input name="fuente" placeholder="Ej. Borrador de sentencia · pág. 3">
+                <span class="ayuda">Indique el documento y la página donde consta el hallazgo.</span>
+              </div>
+              <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+                <button type="button" class="btn sec pq" id="btn-cancelar-manual">Cancelar</button>
+                <button class="btn" type="submit">Registrar hallazgo</button>
+              </div>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      {% for h in hallazgos %}
+      <article class="hallazgo {{ h.decision }}">
+        <div class="hallazgo-head">
+          <span class="etq {{ 'ok' if h.decision=='APROBADA' else 'mal' if h.decision=='RECHAZADA' else 'alerta' }}">{{ h.decision }}</span>
+          <strong>Hallazgo #{{ loop.index }}</strong>
+          {% if h.pregunta %}<span class="ayuda">· Consulta: {{ h.pregunta }}</span>{% endif %}
+        </div>
+        <div class="r md-body">{{ h.respuesta|md_juridico }}</div>
+        {% for f in h.fuentes %}
+        <div class="cita">{{ f.cita or f.text or f.rawText or f.raw_text or (f|json) }}{% if f.page is defined and f.page is not none %} · <strong>pág. {{ (f.page|int) + 1 }}</strong>{% endif %}</div>
+        {% endfor %}
+
+        {% if h.decision=='PENDIENTE' and u.rol=='JUEZ' %}
+        <form method="post" action="/hallazgos/{{ h.id }}/decision" class="linea" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
+          <div style="flex:1;min-width:240px"><input name="comentario" placeholder="Comentario u observación del juez (opcional)"></div>
+          <button class="btn ok" name="decision" value="APROBADA" type="submit">Aprobar</button>
+          <button class="btn ro" name="decision" value="RECHAZADA" type="submit">Rechazar</button>
+        </form>
+        {% elif h.decision!='PENDIENTE' %}
+        <div class="ayuda" style="margin-top:10px">{{ h.decidido_por }} · <span class="mono">{{ h.decidido_en|fechahora }}</span>{% if h.comentario %} · «{{ h.comentario }}»{% endif %}</div>
+        {% endif %}
+      </article>
+      {% else %}
+      <div class="vacio">Sin hallazgos registrados todavía. Use «Sincronizar hallazgos» o registre uno manualmente.</div>
+      {% endfor %}
+    </div>
   </div>
 </section>
+
+<script>
+(function () {
+  const btn = document.getElementById('btn-toggle-manual');
+  const box = document.getElementById('form-hallazgo-manual');
+  const cancel = document.getElementById('btn-cancelar-manual');
+  if (!btn || !box) return;
+  const toggle = (abrir) => {
+    box.hidden = !abrir;
+    btn.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+    if (abrir) box.querySelector('textarea')?.focus();
+  };
+  btn.addEventListener('click', () => toggle(box.hidden));
+  if (cancel) cancel.addEventListener('click', () => toggle(false));
+})();
+</script>
 
 <!-- ── TAB 5: CIERRE Y BITÁCORA ─────────────────────────────────────────── -->
 <section class="tab-panel" id="panel-cierre" role="tabpanel">
@@ -372,7 +407,7 @@
           {% for b in bit %}
             <tr>
               <td class="mono" style="white-space:nowrap;font-size:0.78rem;color:var(--ink-secondary)">{{ b.fecha|fechahora }}</td>
-              <td>{{ b.accion }}<br><span class="ayuda">{{ b.sistema }} · {{ b.usuario }}</span></td>
+              <td>{{ b.accion }}<br><span class="ayuda">{{ b.usuario or 'Despacho' }}{% if b.detalle|detalle_humano %} · {{ b.detalle|detalle_humano }}{% endif %}</span></td>
             </tr>
           {% else %}
             <tr><td colspan="2" class="vacio">Sin eventos registrados.</td></tr>

@@ -104,7 +104,7 @@
 [
 {% for c in causas if c.fecha_vencimiento %}
   {
-    "id": {{ c.id }},
+    "id": {{ c.id|tojson }},
     "exp": {{ c.numero_expediente|tojson }},
     "fecha": {{ (c.fecha_vencimiento.isoformat() if c.fecha_vencimiento.isoformat is defined else c.fecha_vencimiento|string)|tojson }},
     "evento": {{ (c.tipo_evento or 'Vencimiento')|tojson }},
@@ -219,31 +219,45 @@
 })();
 </script>
 
-<div class="rejilla r2-1">
-  <section class="tarjeta" id="vencimientos">
-    <div class="tarjeta-head">
-      <h2>Próximos vencimientos y audiencias</h2>
+<div class="rejilla r2-1" style="align-items:start">
+  <section class="tarjeta" id="vencimientos" style="padding:0;overflow:hidden">
+    <div class="tarjeta-head" style="padding:18px 22px 14px;margin:0">
+      <div>
+        <h2 style="margin:0">Próximos vencimientos y audiencias</h2>
+        <p class="ayuda" style="margin:3px 0 0">Causas con fechas próximas ordenadas por urgencia.</p>
+      </div>
       <a class="btn sec pq" href="/causas">Todas las causas</a>
     </div>
     <div class="tabla-wrap">
       <table>
         <thead>
-          <tr><th>Expediente</th><th>Evento y estado</th><th>Fecha</th><th>Días hábiles</th></tr>
+          <tr>
+            <th>Expediente y parte actora</th>
+            <th>Evento y estado</th>
+            <th>Fecha</th>
+            <th style="text-align:right">Días hábiles</th>
+          </tr>
         </thead>
         <tbody>
         {% for c in proximas %}{% set d = c.fecha_vencimiento|dias %}
           <tr class="{{ 'fila-urgente' if d is not none and d <= 3 }}">
-            <td><a class="exp-link" href="/causas/{{ c.id }}">{{ c.numero_expediente }}</a></td>
-            <td><strong>{{ c.tipo_evento }}</strong><br><span class="etq" data-estado="{{ c.estado_procesal }}" style="margin-top:4px">{{ c.estado_procesal }}</span></td>
-            <td class="mono">{{ c.fecha_vencimiento|fecha }}</td>
-            <td class="num">
+            <td>
+              <a class="exp-link" href="/causas/{{ c.id }}">{{ c.numero_expediente }}</a>
+              <div class="ayuda" style="margin-top:2px;max-width:250px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="{{ c.demandante }} contra {{ c.demandado }}">{{ c.demandante }}</div>
+            </td>
+            <td>
+              <strong>{{ c.tipo_evento }}</strong><br>
+              <span class="etq" data-estado="{{ c.estado_procesal }}" style="margin-top:4px">{{ c.estado_procesal }}</span>
+            </td>
+            <td class="mono" style="white-space:nowrap;font-weight:600">{{ c.fecha_vencimiento|fecha }}</td>
+            <td style="text-align:right;white-space:nowrap">
               {% if d is not none and d <= 3 %}
                 <span class="vence-pronto">
                   <svg class="ico-svg sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
                   {% if d < 0 %}Vencido{% elif d == 0 %}Hoy{% elif d == 1 %}1 día{% else %}{{ d }} días{% endif %}
                 </span>
               {% else %}
-                <span>{{ d }} días</span>
+                <span class="etq">{{ d }} días</span>
               {% endif %}
             </td>
           </tr>
@@ -253,7 +267,9 @@
         </tbody>
       </table>
     </div>
-    <p class="ayuda" style="margin:12px 0 0">Estimación de lunes a viernes; no descuenta feriados ni días sin despacho. Los días de despacho del tribunal se gestionan en el calendario judicial de AppFlowy.</p>
+    <div style="padding:12px 22px;background:var(--surface-subtle);border-top:1px solid var(--border);font-size:0.84rem;color:var(--ink-secondary)">
+      Estimación de lunes a viernes; no descuenta feriados ni días sin despacho. Los días de despacho del tribunal se gestionan en el calendario judicial.
+    </div>
   </section>
 
   <section class="tarjeta">
@@ -264,7 +280,7 @@
 
     {% if sync %}
     <div style="background:var(--surface-subtle);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 12px;margin-bottom:14px;font-size:0.84rem">
-      <strong>Sincronización:</strong> {{ sync.resumen.actualizadas }} causa(s) actualizadas · {{ sync.resumen.documentos_oc }} documento(s) en OpenContracts
+      <strong>Actualización del despacho:</strong> {{ sync.resumen.actualizadas }} causa(s) vigentes · {{ sync.resumen.documentos_oc }} escrito(s) digitales
       {% if sync.resumen.nuevas_en_appflowy %}<div style="margin-top:6px"><span class="etq alerta">Pendientes de validar: {{ sync.resumen.nuevas_en_appflowy|join(', ') }}</span></div>{% endif %}
       {% if sync.resumen.duplicados %}<div style="margin-top:6px"><span class="etq mal">Duplicados: {{ sync.resumen.duplicados|join(', ') }}</span></div>{% endif %}
     </div>
@@ -276,7 +292,7 @@
         {% for b in ultimos %}
           <tr>
             <td class="mono" style="white-space:nowrap;font-size:0.78rem;color:var(--ink-secondary)">{{ b.fecha|fechahora }}</td>
-            <td>{{ b.accion }}<br><span class="ayuda">{{ b.sistema }}{% if b.causa %} · {{ b.causa }}{% endif %}</span></td>
+            <td>{{ b.accion }}<br><span class="ayuda">{{ b.usuario or 'Despacho' }}{% if b.causa %} · <span class="mono">{{ b.causa }}</span>{% endif %}</span></td>
             <td style="text-align:right"><span class="etq {{ 'ok' if b.resultado=='OK' else 'alerta' if b.resultado=='ALERTA' else 'mal' }}">{{ b.resultado }}</span></td>
           </tr>
         {% else %}
