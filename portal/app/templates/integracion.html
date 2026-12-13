@@ -3,7 +3,7 @@
 <div class="page-head">
   <div>
     <h1>Integración y mapeo de identificadores</h1>
-    <p class="subtitulo">Orquestación entre AppFlowy Cloud, OpenContracts y la base de datos puente de Lucern.</p>
+    <p class="subtitulo">Orquestación directa por API entre AppFlowy Cloud y OpenContracts, sin base de datos adicional.</p>
   </div>
   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
     <a class="btn sec" href="/sso/appflowy" target="_blank" title="Abrir AppFlowy con inicio de sesión único">
@@ -26,7 +26,7 @@
 <div class="rejilla r2">
   <div class="tarjeta">
     <h2>Arquitectura integrada</h2>
-    <p style="margin-top:0">El Portal Único (FastAPI + PostgreSQL puente) orquesta dos aplicaciones por API:</p>
+    <p style="margin-top:0">El Portal Único (FastAPI sin base de datos propia) orquesta directamente dos aplicaciones por API:</p>
     <ul style="padding-left:18px;margin:0 0 14px">
       <li style="margin-bottom:6px"><strong>AppFlowy Cloud</strong> (API REST, autenticación GoTrue): causas, calendario, tablero Kanban y repositorio de modelos.</li>
       <li><strong>OpenContracts 3.1.1</strong> (API GraphQL, JWT): expediente digital, indexación por tipo de escrito, IA con fuentes y Discussions.</li>
@@ -62,7 +62,7 @@
 
 <div class="tarjeta" style="padding:0;overflow:hidden">
   <div class="tarjeta-head" style="padding:18px 22px 12px;margin:0">
-    <h2>Tabla de mapeo (base de datos puente)</h2>
+    <h2>Vinculación en vivo (AppFlowy ↔ OpenContracts)</h2>
     <span class="ayuda">{{ mapeo|length }} expediente(s) vinculado(s)</span>
   </div>
   <div class="tabla-wrap">

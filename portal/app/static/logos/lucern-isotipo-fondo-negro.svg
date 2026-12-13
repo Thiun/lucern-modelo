@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="512" height="512" fill="none" aria-label="Lucern">
+  <!-- Versión para fondo negro / oscuro (L en Blanco + Balanza Dorada) -->
+  <path d="M40 13H79V17.5C74 17.5 70.5 19.5 69.5 23.5H62.5V17.5H57.5V23.5H50.5C49.5 19.5 46 17.5 40 17.5V13Z" fill="#FFFFFF"/>
+  <rect x="17" y="27.5" width="86" height="5" rx="2.5" fill="#F0B90B"/>
+  <path d="M51 36.5H57.5V97.5C57.5 100.5 57.5 103 57.5 104H41V100C47.5 100 51 97.5 51 92V36.5Z" fill="#FFFFFF"/>
+  <path d="M62.5 36.5H69V96.5H88.5C95.5 96.5 100.5 92.5 104 83.5H107.5L103 104H62.5V36.5Z" fill="#FFFFFF"/>
+  <path d="M23 32L10.5 67.5M23 32L35.5 67.5" stroke="#F0B90B" stroke-width="2.8" stroke-linecap="round"/>
+  <path d="M8 67H38C36.8 75.5 30.6 80.5 23 80.5C15.4 80.5 9.2 75.5 8 67Z" fill="#F0B90B"/>
+  <path d="M97 32L84.5 67.5M97 32L109.5 67.5" stroke="#F0B90B" stroke-width="2.8" stroke-linecap="round"/>
+  <path d="M82 67H112C110.8 75.5 104.6 80.5 97 80.5C89.4 80.5 83.2 75.5 82 67Z" fill="#F0B90B"/>
+</svg>

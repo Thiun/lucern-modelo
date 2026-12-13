@@ -1,4 +1,8 @@
-"""Portal Unico de Lucern (Prisma): punto de entrada unico del juez y su despacho."""
+"""Portal Único de Lucern (Prisma): punto de entrada único del juez y su despacho.
+
+Arquitectura sin base de datos propia: opera exclusivamente sobre las APIs
+de AppFlowy Cloud (REST) y OpenContracts 3.1.1 (GraphQL).
+"""
 import base64
 import json
 import os
@@ -12,10 +16,12 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import db, servicios as s
+from . import servicios as s
+from .almacen import store
 from .appflowy import AF_PUBLIC, AppFlowy
 from .opencontracts import OC_API_PUBLIC, OC_PUBLIC, OpenContracts
-from .validaciones import (ESTADOS, ESTADOS_OFICIO, MATERIAS, PROCEDIMIENTOS, RESPONSABLES, TIPOS_ESCRITO, TIPOS_EVENTO,
+from .validaciones import (ESTADOS, ESTADOS_OFICIO, MATERIAS, PROCEDIMIENTOS,
+                           RESPONSABLES, TIPOS_ESCRITO, TIPOS_EVENTO,
                            dias_de_despacho)
 
 BASE = os.path.dirname(__file__)
@@ -32,24 +38,30 @@ tpl.env.filters["json"] = lambda v: json.dumps(v, ensure_ascii=False, indent=1, 
 
 @app.on_event("startup")
 def iniciar():
-    db.inicializar()
-
     def ciclo():
+        if not store.listo():
+            s.inicializar_al_arrancar()
         time.sleep(20)
         fallos = 0
         while True:
             try:
-                if db.config_get("integracion"):
-                    s.sincronizar()
+                if not store.listo():
+                    s.aprovisionar("sistema")
+                s.sincronizar()
                 fallos = 0
             except Exception as e:  # noqa: BLE001
                 fallos += 1
-                # al encender, AppFlowy y OpenContracts tardan en responder: solo se registra si falla 3 veces seguidas
-                if fallos == 3:
-                    db.bitacora("Sincronización automática fallida", "Portal", "sincronizador", detalle={"error": str(e)}, resultado="ERROR")
+                if fallos == 3 and store.listo():
+                    store.bitacora("Sincronización automática fallida", "Portal", "sincronizador",
+                                   detalle={"error": str(e)}, resultado="ERROR")
             time.sleep(int(os.environ.get("SYNC_SEGUNDOS", "60")))
 
     threading.Thread(target=ciclo, daemon=True).start()
+
+
+def asegurar_listo():
+    if not store.listo():
+        s.cfg()
 
 
 # ----------------------------- utilidades -----------------------------
@@ -78,12 +90,12 @@ async def exigir_sesion(req: Request, call_next):
     return await call_next(req)
 
 
-# Se agrega despues para que envuelva al control de sesion (Starlette: el ultimo agregado es el mas externo)
-app.add_middleware(SessionMiddleware, secret_key=os.environ.get("PORTAL_SECRET", "lucern"), session_cookie="lucern_sesion",
-                   max_age=12 * 3600)
+# Se agrega después para que envuelva al control de sesión (Starlette: el último agregado es el más externo)
+app.add_middleware(SessionMiddleware, secret_key=os.environ.get("PORTAL_SECRET", "lucern"),
+                   session_cookie="lucern_sesion", max_age=12 * 3600)
 
 
-# ----------------------------- sesion (SSO) -----------------------------
+# ----------------------------- sesión (SSO) -----------------------------
 @app.get("/login", response_class=HTMLResponse)
 def login_form(req: Request):
     return render(req, "login.html")
@@ -91,9 +103,13 @@ def login_form(req: Request):
 
 @app.post("/login")
 def login(req: Request, usuario_: str = Form(..., alias="usuario"), clave: str = Form(...)):
-    u = db.verificar_usuario(usuario_, clave)
+    try:
+        asegurar_listo()
+    except Exception as e:  # noqa: BLE001
+        return volver(req, "/login", errores=[f"No se pudo conectar con AppFlowy / OpenContracts: {e}"])
+    u = store.verificar_usuario(usuario_, clave)
     if not u:
-        db.bitacora("Inicio de sesión fallido", "Portal", usuario_, detalle={}, resultado="RECHAZADO")
+        store.bitacora("Inicio de sesión fallido", "Portal", usuario_, detalle={}, resultado="RECHAZADO")
         return volver(req, "/login", errores=["Usuario o contraseña incorrectos."])
     req.session["u"] = {
         "usuario": u["usuario"],
@@ -110,7 +126,7 @@ def login(req: Request, usuario_: str = Form(..., alias="usuario"), clave: str =
             estado[nombre] = "sesión obtenida"
         except Exception as e:  # noqa: BLE001
             estado[nombre] = f"sin conexión: {e}"
-    db.bitacora("Inicio de sesión único", "Portal → AppFlowy + OpenContracts", u["usuario"], u["rol"], detalle=estado)
+    store.bitacora("Inicio de sesión único", "Portal → AppFlowy + OpenContracts", u["usuario"], u["rol"], detalle=estado)
     return RedirectResponse("/", status_code=303)
 
 
@@ -118,14 +134,13 @@ def login(req: Request, usuario_: str = Form(..., alias="usuario"), clave: str =
 def salir(req: Request):
     u = usuario(req)
     if u:
-        db.bitacora("Cierre de sesión", "Portal", u["usuario"], u["rol"])
+        store.bitacora("Cierre de sesión", "Portal", u["usuario"], u["rol"])
     req.session.clear()
     return RedirectResponse("/login", status_code=303)
 
 
 @app.get("/sso/appflowy")
 def sso_appflowy(req: Request, destino: str = ""):
-    """Abre AppFlowy ya autenticado: entrega la sesion del despacho a la pagina puente de AppFlowy."""
     u = usuario(req)
     if not destino:
         k = s.cfg()
@@ -134,7 +149,7 @@ def sso_appflowy(req: Request, destino: str = ""):
     datos = {k: ses[k] for k in ("access_token", "refresh_token", "expires_at", "expires_in", "token_type") if k in ses}
     datos["user"] = ses.get("user")
     frag = base64.urlsafe_b64encode(json.dumps({"token": datos, "destino": destino}).encode()).decode()
-    db.bitacora("Acceso a AppFlowy con inicio de sesión único", "Portal → AppFlowy", u["usuario"], u["rol"], detalle={"destino": destino})
+    store.bitacora("Acceso a AppFlowy con inicio de sesión único", "Portal → AppFlowy", u["usuario"], u["rol"], detalle={"destino": destino})
     return RedirectResponse(f"{AF_PUBLIC}/lucern-sso.html#{frag}", status_code=303)
 
 
@@ -142,15 +157,16 @@ def sso_appflowy(req: Request, destino: str = ""):
 def sso_opencontracts(req: Request, destino: str = "/corpuses"):
     u = usuario(req)
     frag = base64.urlsafe_b64encode(json.dumps({"token": s.oc.token(), "api": OC_API_PUBLIC, "destino": destino}).encode()).decode()
-    db.bitacora("Acceso a OpenContracts con inicio de sesión único", "Portal → OpenContracts", u["usuario"], u["rol"], detalle={"destino": destino})
+    store.bitacora("Acceso a OpenContracts con inicio de sesión único", "Portal → OpenContracts", u["usuario"], u["rol"], detalle={"destino": destino})
     return RedirectResponse(f"{OC_PUBLIC}/lucern-sso.html#{frag}", status_code=303)
 
 
 # ----------------------------- inicio -----------------------------
 @app.get("/", response_class=HTMLResponse)
 def inicio(req: Request):
+    asegurar_listo()
     u_ses = usuario(req)
-    perfil = db.obtener_usuario(u_ses["usuario"]) if u_ses else None
+    perfil = store.obtener_usuario(u_ses["usuario"]) if u_ses else None
     if perfil:
         req.session["u"] = {
             "usuario": perfil["usuario"],
@@ -159,11 +175,11 @@ def inicio(req: Request):
             "correo": perfil.get("correo") or "",
             "rol": perfil["rol"],
         }
-    causas = db.q("SELECT c.*, m.estado_sync FROM causas c LEFT JOIN mapeo_ids m ON m.causa_id=c.id ORDER BY fecha_vencimiento NULLS LAST")
+    causas = s.listar_causas(ordenar_vencimiento=True)
     proximas = [c for c in causas if c["fecha_vencimiento"] and c["fecha_vencimiento"] >= date.today()][:6]
-    pendientes = db.q1("SELECT count(*) n FROM hallazgos WHERE decision='PENDIENTE'")["n"]
-    sync = db.config_get("ultima_sync")
-    ult = db.q("SELECT * FROM bitacora ORDER BY id DESC LIMIT 8")
+    pendientes = store.contar_hallazgos_pendientes()
+    sync = store.ultima_sync
+    ult = store.listar_bitacora(limite=8)
     bienvenida = req.session.pop("bienvenida", False)
     return render(req, "inicio.html", causas=causas, proximas=proximas, pendientes=pendientes, sync=sync, ultimos=ult,
                   bienvenida=bienvenida, perfil=perfil)
@@ -177,11 +193,6 @@ def salud():
     except Exception:  # noqa: BLE001
         estado["appflowy"] = False
     estado["opencontracts"] = OpenContracts().salud()
-    try:
-        db.q("SELECT 1")
-        estado["bd_puente"] = True
-    except Exception:  # noqa: BLE001
-        estado["bd_puente"] = False
     return JSONResponse(estado)
 
 
@@ -192,10 +203,10 @@ def sincronizar(req: Request):
         r = s.sincronizar(u["usuario"], u["rol"])
     except Exception as e:  # noqa: BLE001
         return volver(req, "/", errores=[f"No se pudo sincronizar: {e}"])
-    msg = f"Sincronización completa: {r['actualizadas']} causa(s) actualizadas desde AppFlowy, {r['documentos_oc']} documento(s) en OpenContracts."
+    msg = f"Sincronización completa: {r['actualizadas']} causa(s) leídas desde AppFlowy, {r['documentos_oc']} documento(s) en OpenContracts."
     errores = []
     if r["nuevas_en_appflowy"]:
-        errores.append("Causas cargadas directamente en AppFlowy, pendientes de validar: " + ", ".join(r["nuevas_en_appflowy"]))
+        errores.append("Causas cargadas directamente en AppFlowy sin corpus en OpenContracts: " + ", ".join(r["nuevas_en_appflowy"]))
     if r["duplicados"]:
         errores.append("Expedientes duplicados en AppFlowy: " + ", ".join(r["duplicados"]))
     if r["invalidas"]:
@@ -227,18 +238,11 @@ async def normativa(req: Request, titulo: str = Form(...), archivo: UploadFile =
 # ----------------------------- causas -----------------------------
 @app.get("/causas", response_class=HTMLResponse)
 def causas(req: Request, estado: str = "", responsable: str = ""):
-    sql = "SELECT c.*, m.estado_sync FROM causas c LEFT JOIN mapeo_ids m ON m.causa_id=c.id WHERE TRUE"
-    p = []
-    if estado:
-        sql += " AND estado_procesal=%s"
-        p.append(estado)
-    if responsable:
-        sql += " AND responsable=%s"
-        p.append(responsable)
-    filas = db.q(sql + " ORDER BY numero_expediente", p)
-    pend = (db.config_get("ultima_sync") or {}).get("resumen", {}).get("nuevas_en_appflowy", [])
-    return render(req, "causas.html", causas=filas, ESTADOS=ESTADOS, RESPONSABLES=RESPONSABLES, f_estado=estado,
-                  f_resp=responsable, pendientes_af=pend)
+    asegurar_listo()
+    filas = s.listar_causas(estado=estado, responsable=responsable)
+    paq = s.cargar_causas()
+    return render(req, "causas.html", causas=filas, ESTADOS=ESTADOS, RESPONSABLES=RESPONSABLES,
+                  f_estado=estado, f_resp=responsable, pendientes_af=paq["nuevas_en_appflowy"])
 
 
 @app.get("/causas/nueva", response_class=HTMLResponse)
@@ -257,7 +261,7 @@ async def crear(req: Request):
     if errores:
         req.session["form"] = {k: v for k, v in form.items()}
         return volver(req, "/causas/nueva", errores=errores)
-    return volver(req, f"/causas/{causa['id']}", aviso=f"Causa {causa['numero_expediente']} registrada en Lucern, AppFlowy y OpenContracts.")
+    return volver(req, f"/causas/{causa['id']}", aviso=f"Causa {causa['numero_expediente']} registrada en AppFlowy y OpenContracts.")
 
 
 @app.post("/causas/incorporar")
@@ -266,40 +270,46 @@ def incorporar(req: Request, expediente: str = Form(...)):
     causa, errores = s.incorporar_desde_appflowy(expediente.strip().upper(), u["usuario"], u["rol"])
     if errores:
         return volver(req, "/causas", errores=errores)
-    return volver(req, f"/causas/{causa['id']}", aviso=f"Causa {expediente} validada e incorporada desde AppFlowy.")
+    return volver(req, f"/causas/{causa['id']}", aviso=f"Causa {expediente} validada y vinculada con OpenContracts.")
 
 
 @app.get("/causas/{cid}", response_class=HTMLResponse)
-def detalle(req: Request, cid: int):
-    c = db.q1("SELECT c.*, m.* FROM causas c LEFT JOIN mapeo_ids m ON m.causa_id=c.id WHERE c.id=%s", (cid,))
+def detalle(req: Request, cid: str):
+    asegurar_listo()
+    c = s.obtener_causa(cid)
     if not c:
         return volver(req, "/causas", errores=["La causa no existe."])
     k = s.cfg()
-    return render(req, "causa.html", c=c, k=k,
-                  docs=db.q("SELECT * FROM documentos WHERE causa_id=%s ORDER BY subido_en", (cid,)),
-                  borradores=db.q("SELECT * FROM borradores WHERE causa_id=%s ORDER BY creado_en DESC", (cid,)),
-                  tareas=db.q("SELECT * FROM tareas WHERE causa_id=%s ORDER BY creado_en DESC", (cid,)),
-                  hallazgos=db.q("SELECT * FROM hallazgos WHERE causa_id=%s ORDER BY id", (cid,)),
-                  bit=db.q("SELECT * FROM bitacora WHERE causa=%s ORDER BY id DESC LIMIT 25", (c["numero_expediente"],)),
-                  ESTADOS=ESTADOS, RESPONSABLES=RESPONSABLES, TIPOS=TIPOS_ESCRITO, TIPOS_EVENTO=TIPOS_EVENTO,
-                  ESTADOS_OFICIO=ESTADOS_OFICIO, MODELOS=list(k["af_modelos"].keys()),
-                  url_af=AppFlowy.url_vista(c["af_workspace_id"], k["af_causas_view"], c["af_row_id"]) if c.get("af_row_id") else None,
-                  url_oc_path=f"/c/{c['oc_creator_slug']}/{c['oc_corpus_slug']}" if c.get("oc_corpus_slug") else None)
+    return render(
+        req, "causa.html", c=c, k=k,
+        docs=s.listar_documentos(c),
+        borradores=s.listar_borradores(c),
+        tareas=s.listar_tareas(c),
+        hallazgos=store.listar_hallazgos(c["numero_expediente"]),
+        bit=store.listar_bitacora(causa=c["numero_expediente"], limite=25),
+        ESTADOS=ESTADOS, RESPONSABLES=RESPONSABLES, TIPOS=TIPOS_ESCRITO, TIPOS_EVENTO=TIPOS_EVENTO,
+        ESTADOS_OFICIO=ESTADOS_OFICIO, MODELOS=list(k["af_modelos"].keys()),
+        url_af=AppFlowy.url_vista(c["af_workspace_id"], k["af_causas_view"], c["af_row_id"]) if c.get("af_row_id") else None,
+        url_oc_path=f"/c/{c['oc_creator_slug']}/{c['oc_corpus_slug']}" if c.get("oc_corpus_slug") else None,
+    )
 
 
 @app.post("/causas/{cid}/estado")
-async def estado(req: Request, cid: int):
+async def estado(req: Request, cid: str):
     u = usuario(req)
     f = dict(await req.form())
-    errores = s.actualizar_causa(cid, {"estado_procesal": f.get("estado_procesal"), "fecha_vencimiento": f.get("fecha_vencimiento") or None,
-                                       "tipo_evento": f.get("tipo_evento") or None, "responsable": f.get("responsable"),
-                                       "estado_oficio": f.get("estado_oficio")},
-                                 u["usuario"], u["rol"])
-    return volver(req, f"/causas/{cid}", aviso=None if errores else "Estado actualizado en Lucern y en AppFlowy.", errores=errores or None)
+    errores = s.actualizar_causa(
+        cid,
+        {"estado_procesal": f.get("estado_procesal"), "fecha_vencimiento": f.get("fecha_vencimiento") or None,
+         "tipo_evento": f.get("tipo_evento") or None, "responsable": f.get("responsable"),
+         "estado_oficio": f.get("estado_oficio")},
+        u["usuario"], u["rol"],
+    )
+    return volver(req, f"/causas/{cid}", aviso=None if errores else "Estado actualizado en AppFlowy.", errores=errores or None)
 
 
 @app.post("/causas/{cid}/documentos")
-async def documentos(req: Request, cid: int, tipo: str = Form(...), titulo: str = Form(...), archivo: UploadFile = File(...)):
+async def documentos(req: Request, cid: str, tipo: str = Form(...), titulo: str = Form(...), archivo: UploadFile = File(...)):
     u = usuario(req)
     errores = s.subir_escrito(cid, tipo, titulo, archivo.filename, await archivo.read(), u["usuario"], u["rol"])
     return volver(req, f"/causas/{cid}", aviso=None if errores else f"«{titulo}» enviado a OpenContracts e indexado como {tipo}.",
@@ -307,7 +317,7 @@ async def documentos(req: Request, cid: int, tipo: str = Form(...), titulo: str 
 
 
 @app.post("/causas/{cid}/borrador")
-def borrador(req: Request, cid: int, modelo: str = Form(...)):
+def borrador(req: Request, cid: str, modelo: str = Form(...)):
     u = usuario(req)
     vid, errores = s.generar_borrador(cid, modelo, u["usuario"], u["rol"])
     return volver(req, f"/causas/{cid}", aviso=None if errores else f"Borrador creado en AppFlowy a partir de «{modelo}».",
@@ -315,8 +325,8 @@ def borrador(req: Request, cid: int, modelo: str = Form(...)):
 
 
 @app.post("/causas/{cid}/tareas")
-def tarea(req: Request, cid: int, titulo: str = Form(...), responsable: str = Form(...), directrices: str = Form(""),
-          fecha_limite: str = Form("")):
+def tarea(req: Request, cid: str, titulo: str = Form(...), responsable: str = Form(...),
+          directrices: str = Form(""), fecha_limite: str = Form("")):
     u = usuario(req)
     errores = s.asignar_tarea(cid, titulo, responsable, directrices, fecha_limite or None, u["usuario"], u["rol"])
     return volver(req, f"/causas/{cid}", aviso=None if errores else "Tarea publicada en el tablero del despacho (AppFlowy).",
@@ -324,7 +334,7 @@ def tarea(req: Request, cid: int, titulo: str = Form(...), responsable: str = Fo
 
 
 @app.post("/causas/{cid}/extraccion")
-def extraccion(req: Request, cid: int):
+def extraccion(req: Request, cid: str):
     u = usuario(req)
     if u["rol"] != "JUEZ":
         return volver(req, f"/causas/{cid}", errores=["Solo el juez puede preparar la extracción de datos clave."])
@@ -338,7 +348,7 @@ def extraccion(req: Request, cid: int):
 
 
 @app.post("/causas/{cid}/hallazgos/importar")
-def importar(req: Request, cid: int):
+def importar(req: Request, cid: str):
     u = usuario(req)
     try:
         n = s.importar_hallazgos(cid, u["usuario"], u["rol"])
@@ -348,23 +358,26 @@ def importar(req: Request, cid: int):
 
 
 @app.post("/causas/{cid}/hallazgos/manual")
-def manual(req: Request, cid: int, texto: str = Form(...), fuente: str = Form("")):
+def manual(req: Request, cid: str, texto: str = Form(...), fuente: str = Form("")):
     u = usuario(req)
     s.registrar_hallazgo_manual(cid, texto, fuente, u["usuario"], u["rol"])
     return volver(req, f"/causas/{cid}#hallazgos", aviso="Hallazgo registrado para decisión del juez.")
 
 
 @app.post("/hallazgos/{hid}/decision")
-def decision(req: Request, hid: int, decision: str = Form(...), comentario: str = Form("")):
+def decision(req: Request, hid: str, decision: str = Form(...), comentario: str = Form("")):
     u = usuario(req)
-    h = db.q1("SELECT causa_id FROM hallazgos WHERE id=%s", (hid,))
+    h = store.obtener_hallazgo(hid)
+    if not h:
+        return volver(req, "/causas", errores=["El hallazgo indicado no existe."])
     errores = s.decidir_hallazgo(hid, decision, comentario, u["usuario"], u["rol"])
-    return volver(req, f"/causas/{h['causa_id']}#hallazgos", aviso=None if errores else f"Decisión registrada ({decision.lower()}) y publicada en Discussions de OpenContracts.",
+    return volver(req, f"/causas/{h['causa_id']}#hallazgos",
+                  aviso=None if errores else f"Decisión registrada ({decision.lower()}) y publicada en Discussions de OpenContracts.",
                   errores=errores or None)
 
 
 @app.post("/causas/{cid}/cerrar")
-def cerrar(req: Request, cid: int, criterio: str = Form("")):
+def cerrar(req: Request, cid: str, criterio: str = Form("")):
     u = usuario(req)
     if u["rol"] != "JUEZ":
         return volver(req, f"/causas/{cid}", errores=["Solo el juez puede cerrar la causa."])
@@ -373,28 +386,28 @@ def cerrar(req: Request, cid: int, criterio: str = Form("")):
                   errores=errores or None)
 
 
-# ----------------------------- auditoria -----------------------------
+# ----------------------------- auditoría e integración -----------------------------
 @app.get("/bitacora", response_class=HTMLResponse)
 def bitacora(req: Request, causa: str = ""):
-    if causa:
-        filas = db.q("SELECT * FROM bitacora WHERE causa=%s ORDER BY id DESC LIMIT 300", (causa,))
-    else:
-        filas = db.q("SELECT * FROM bitacora ORDER BY id DESC LIMIT 300")
+    asegurar_listo()
+    filas = store.listar_bitacora(causa=causa or None, limite=300)
     return render(req, "bitacora.html", filas=filas, causa=causa)
 
 
 @app.get("/integracion", response_class=HTMLResponse)
 def integracion(req: Request):
-    mapeo = db.q("SELECT c.numero_expediente, m.* FROM mapeo_ids m JOIN causas c ON c.id=m.causa_id ORDER BY c.numero_expediente")
-    return render(req, "integracion.html", mapeo=mapeo, k=db.config_get("integracion") or {}, sync=db.config_get("ultima_sync"))
+    asegurar_listo()
+    mapeo = s.listar_causas()
+    return render(req, "integracion.html", mapeo=mapeo, k=s.cfg(), sync=store.ultima_sync)
 
 
-# ----------------------------- configuracion y usuarios -----------------------------
+# ----------------------------- configuración y usuarios -----------------------------
 @app.get("/configuracion", response_class=HTMLResponse)
 def configuracion(req: Request):
+    asegurar_listo()
     u = usuario(req)
-    perfil = db.obtener_usuario(u["usuario"])
-    usuarios_lista = db.listar_usuarios() if u["rol"] == "JUEZ" else []
+    perfil = store.obtener_usuario(u["usuario"])
+    usuarios_lista = store.listar_usuarios() if u["rol"] == "JUEZ" else []
     return render(req, "configuracion.html", perfil=perfil, usuarios_lista=usuarios_lista)
 
 
@@ -407,6 +420,7 @@ def configuracion_perfil(
     segundo_apellido: str = Form(""),
     correo: str = Form(...),
 ):
+    asegurar_listo()
     u = usuario(req)
     errores = []
     if not primer_nombre.strip():
@@ -417,7 +431,7 @@ def configuracion_perfil(
         errores.append("Ingrese un correo electrónico válido.")
     if errores:
         return volver(req, "/configuracion", errores=errores)
-    act = db.actualizar_perfil(u["usuario"], primer_nombre, segundo_nombre, primer_apellido, segundo_apellido, correo)
+    act = store.actualizar_perfil(u["usuario"], primer_nombre, segundo_nombre, primer_apellido, segundo_apellido, correo)
     req.session["u"] = {
         "usuario": act["usuario"],
         "nombre": act["nombre"],
@@ -425,8 +439,8 @@ def configuracion_perfil(
         "correo": act["correo"],
         "rol": act["rol"],
     }
-    db.bitacora("Actualización de perfil de usuario", "Portal", u["usuario"], u["rol"], detalle={"correo": act["correo"]})
-    return volver(req, "/configuracion", aviso="Datos personales actualizados correctamente.")
+    store.bitacora("Actualización de perfil de usuario", "Portal → AppFlowy", u["usuario"], u["rol"], detalle={"correo": act["correo"]})
+    return volver(req, "/configuracion", aviso="Datos personales actualizados en AppFlowy correctamente.")
 
 
 @app.post("/configuracion/clave")
@@ -436,13 +450,14 @@ def configuracion_clave(
     clave_nueva: str = Form(...),
     clave_confirmar: str = Form(...),
 ):
+    asegurar_listo()
     u = usuario(req)
     if clave_nueva != clave_confirmar:
         return volver(req, "/configuracion", errores=["La nueva contraseña y su confirmación no coinciden."])
-    err = db.cambiar_clave(u["usuario"], clave_actual, clave_nueva)
+    err = store.cambiar_clave(u["usuario"], clave_actual, clave_nueva)
     if err:
         return volver(req, "/configuracion", errores=[err])
-    db.bitacora("Cambio de contraseña", "Portal", u["usuario"], u["rol"])
+    store.bitacora("Cambio de contraseña", "Portal → AppFlowy", u["usuario"], u["rol"])
     return volver(req, "/configuracion", aviso="Contraseña actualizada correctamente.")
 
 
@@ -458,13 +473,15 @@ def configuracion_crear_usuario(
     rol: str = Form(...),
     clave: str = Form(...),
 ):
+    asegurar_listo()
     u = usuario(req)
     if u["rol"] != "JUEZ":
         return volver(req, "/configuracion", errores=["Solo el juez puede crear nuevos usuarios del despacho."])
     if not nuevo_usuario.strip() or not primer_nombre.strip() or not primer_apellido.strip() or "@" not in correo:
         return volver(req, "/configuracion", errores=["Complete todos los campos obligatorios con datos válidos."])
-    err = db.crear_usuario(nuevo_usuario, primer_nombre, segundo_nombre, primer_apellido, segundo_apellido, correo, rol, clave)
+    err = store.crear_usuario(nuevo_usuario, primer_nombre, segundo_nombre, primer_apellido, segundo_apellido, correo, rol, clave)
     if err:
         return volver(req, "/configuracion", errores=[err])
-    db.bitacora("Registro de usuario del despacho", "Portal", u["usuario"], u["rol"], detalle={"nuevo_usuario": nuevo_usuario.strip().lower(), "rol": rol})
+    store.bitacora("Registro de usuario del despacho", "Portal → AppFlowy", u["usuario"], u["rol"],
+                   detalle={"nuevo_usuario": nuevo_usuario.strip().lower(), "rol": rol})
     return volver(req, "/configuracion", aviso=f"Usuario «{nuevo_usuario.strip().lower()}» creado correctamente.")

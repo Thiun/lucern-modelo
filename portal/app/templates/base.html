@@ -34,7 +34,6 @@
             <div class="salud-popover-titulo">Servicios integrados</div>
             <div class="salud-item"><span>AppFlowy Cloud</span><i class="punto" id="s-appflowy"></i></div>
             <div class="salud-item"><span>OpenContracts</span><i class="punto" id="s-opencontracts"></i></div>
-            <div class="salud-item"><span>Base de datos puente</span><i class="punto" id="s-bd_puente"></i></div>
           </div>
         </div>
 
@@ -146,7 +145,7 @@
 
 fetch('/api/salud').then(r => r.json()).then(d => {
   let todosOk = true;
-  for (const k of ['appflowy', 'opencontracts', 'bd_puente']) {
+  for (const k of ['appflowy', 'opencontracts']) {
     const el = document.getElementById('s-' + k);
     if (el) el.classList.add(d[k] ? 'ok' : 'mal');
     if (!d[k]) todosOk = false;

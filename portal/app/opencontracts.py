@@ -95,7 +95,7 @@ class OpenContracts:
 
     def corpus(self, corpus_id):
         return self._gql("""query($id:ID!){corpus(id:$id){id title slug creator{slug}
-            documents{edges{node{id title slug pageCount backendLock processingFinished}}}}}""",
+            documents{edges{node{id title slug description created pageCount backendLock processingFinished}}}}}""",
                          {"id": corpus_id})["corpus"]
 
     def buscar_corpus(self, titulo):
